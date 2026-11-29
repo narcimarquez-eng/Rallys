@@ -45,3 +45,18 @@ test('las ayudas existen y «no» las quita todas', () => {
   assert.deepEqual(Object.keys(AYUDAS).sort(), ['altas', 'medias', 'no']);
   assert.equal(AYUDAS.no.esc, 0); assert.equal(AYUDAS.no.tc, 0);
 });
+
+// Con preparación rally (los kits de Hacer coches cambian potencia, peso, agarre y suspensión): tampoco hay trompos
+import { PREPARACIONES, datosPreparados, admitePreparacion } from '../juego/preparacion.js';
+import { PARAMS_BASE } from '../juego/coche.js';
+test('preparación rally: más potencia o más suspensión, y sin trompos con ayudas altas', () => {
+  for (const c of COCHES.filter(admitePreparacion)) for (const kit of Object.keys(PREPARACIONES).filter(k => k !== 'serie')) {
+    const d = datosPreparados(c.datos, kit, PARAMS_BASE);
+    assert.ok(d.potencia > c.datos.potencia, `${c.id}@${kit}: más potencia`);
+    for (const tipo of ['asfalto', 'grava']) for (const [n, fn] of Object.entries(MANIOBRAS)) {
+      const b = maniobra(d, 'altas', tipo, 100, fn, n === 'eslalon' ? 4 : 3);
+      assert.ok(b < 25, `${c.id}@${kit} · ${tipo} · ${n}: derrape de ${b.toFixed(0)}°`);
+    }
+  }
+  assert.ok(!admitePreparacion(COCHES.find(c => c.id === 'moto_rally')) && !admitePreparacion(COCHES.find(c => c.id === 'heavy_truck')));
+});

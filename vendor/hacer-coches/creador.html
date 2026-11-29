@@ -15131,7 +15131,8 @@ layoutView();
   window.__rallys = {
     presets: Object.fromEntries(Object.entries(FIVE_CARS).map(([k, p]) => [k, { nombre: p.name, modelo: p.model, moto: esMoto(p.model) }])),
     // clase: 'coche' o 'moto' para que el aleatorio saque solo eso (sin clase, cualquiera de los vehículos)
-    async coche({ semilla, preset, glb, ligero, clase }){
+    // rally: el botón de un kit de «Preparación Rally / WRC» (btnRallyWRC, btnRallyGravel…), que se pulsa después
+    async coche({ semilla, preset, glb, ligero, clase, rally }){
       if (showroomMode) toggleShowroom();
       if (preset){
         Object.assign(CONFIG, presetConfig(preset));
@@ -15145,6 +15146,11 @@ layoutView();
           const lista = NEUMATICOS[CONFIG.model] || ['sport'];
           CONFIG.tire.treadStyle = lista[Math.floor(Math.random() * lista.length)];
         } finally { Math.random = original; }
+      }
+      if (rally && !esMoto(CONFIG.model)){
+        const b = document.getElementById(rally);
+        if (!b) throw new Error('El creador no tiene el kit ' + rally);
+        b.click(); // applyRallyKit del creador: piezas, ruedas, postura y decoración del kit
       }
       updateMaterials();
       const t0 = performance.now();

@@ -6,7 +6,8 @@ import { Grabadora, codificar, decodificar, Fantasma } from './fantasma.js';
 import { versionEscenario, configOnline, mejorLocal, guardarLocal, clasificacion, fantasmaOnline, subirVuelta } from './clasificacion.js';
 import { Escena3D } from '../vendor/mundos/js/escena-3d.js';
 import { Pista, SUPERFICIES } from './pista.js';
-import { Coche } from './coche.js';
+import { Coche, PARAMS_BASE } from './coche.js';
+import { PREPARACIONES, admitePreparacion, datosPreparados, separarId } from './preparacion.js';
 import { Obstaculos } from './obstaculos.js';
 import { cargarCoche, colocarCoche } from './modelo-coche.js';
 import { Cronometro, fmt, leerRecords } from './cronometro.js';
@@ -17,7 +18,7 @@ import { Particulas } from './particulas.js';
 import { Marcas, anchoNeumatico } from './marcas.js';
 import { Tiempo, TIEMPOS } from './tiempo.js';
 import { LucesCoche, lucesAutomaticas, MODOS_LUCES } from './luces.js';
-import { generarCoche, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
+import { generarCoche, cocheDelCreador, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
 import { Rival, ESTADO, FASE, COLORES, ordenar } from './rivales.js';
 import { ponerPegatinas } from './pegatinas.js';
@@ -37,6 +38,7 @@ try { Object.assign(prefs, JSON.parse(localStorage.getItem('rallys.prefs') || '{
 if (!(prefs.dorsal >= 1 && prefs.dorsal <= 99)) prefs.dorsal = 2 + Math.floor(Math.random() * 97);
 if (!/^#[0-9a-f]{6}$/i.test(prefs.colorPegatinas || '')) prefs.colorPegatinas = ['#e8541e', '#1f6fd6', '#1e9e50', '#c0182b', '#7b3fd0', '#f0b400'][Math.floor(Math.random() * 6)];
 if (prefs.publico === undefined) prefs.publico = true;
+if (!PREPARACIONES[prefs.prep]) prefs.prep = 'wrc'; // preparación rally de los coches (preparacion.js)
 if (!TIEMPOS[prefs.tiempo]) prefs.tiempo = 'seco'; // seco, lluvia o tormenta (tiempo.js)
 if (!['altas', 'medias', 'no'].includes(prefs.ayudas)) prefs.ayudas = 'altas'; // ayudas a la conducción (coche.js, AYUDAS)
 const guardarPrefs = () => { try { localStorage.setItem('rallys.prefs', JSON.stringify(prefs)); } catch (e) { /* nada */ } };
@@ -113,6 +115,27 @@ function entradaGenerado(semilla, f, foto) {
 function descGenerado(f) {
   return f.moto ? `${f.tipo} · neumáticos ${f.neumaticos.toLowerCase()}` : `${f.tipo} · tracción ${f.traccion.toLowerCase()} · neumáticos ${f.neumaticos.toLowerCase()}`;
 }
+// ---- Preparación rally (preparacion.js): el coche del menú con el kit elegido ----
+const variantes = new WeakMap();
+function variante(c, kit) {
+  kit = kit || prefs.prep;
+  if (!c || kit === 'serie' || !PREPARACIONES[kit] || !admitePreparacion(c)) return c;
+  let m = variantes.get(c); if (!m) variantes.set(c, m = {});
+  if (!m[kit]) {
+    const P = PREPARACIONES[kit];
+    m[kit] = Object.assign({}, c, { id: c.id + '@' + kit, nombre: c.nombre + ' · ' + P.corto, base: c, kit, grupo: null, guardado: false,
+      datos: c.datos ? datosPreparados(c.datos, kit, PARAMS_BASE) : null });
+  }
+  return m[kit];
+}
+// El coche con el que se corre: el elegido con su preparación
+const cocheCarrera = () => variante(elegidoCoche);
+// «retro@wrc», «gen:1234@safari», «gt4»… → la entrada (fija o generada) con su preparación
+function cocheDeId(id) {
+  const sep = separarId(id);
+  const base = indiceCoches.find(x => x.id === sep.id) || (/^gen:\d+$/.test(sep.id || '') ? entradaGenerado(+sep.id.slice(4)) : null);
+  return base ? (sep.kit ? variante(base, sep.kit) : base) : null;
+}
 // Genera el coche de esa semilla con el creador; se queda su grupo 3D para la carrera
 async function construirGenerado(semilla) {
   const g = await generarCoche(semilla);
@@ -160,15 +183,19 @@ function pintarFicha() {
   if (!c) { d.hidden = true; d.innerHTML = ''; return; }
   d.hidden = false;
   if (c.semilla && !c.ficha) { d.innerHTML = '<p class="generando">⏳ Generando…</p>'; return; }
+  // preparación rally: la del menú, si el coche la admite
+  const v = cocheCarrera(), admite = admitePreparacion(c);
+  $('sel-prep').value = prefs.prep; $('sel-prep').disabled = !admite;
+  $('nota-prep').textContent = !admite ? (c.datos && c.datos.moto) || (c.ficha && c.ficha.moto) ? 'Las motos van de serie' : 'Este va de serie' : v.kit ? 'Se monta con el creador al empezar (unos segundos)' : '';
   if (!c.ficha) { // coche fijo: solo las barras
-    d.innerHTML = `<ul class="barras">${barras(c.datos || {}).map(b => `<li><span>${b.nombre}</span><i><s style="width:${b.valor * 10}%"></s></i><em>${b.texto}</em></li>`).join('')}</ul>`;
+    d.innerHTML = `<ul class="barras">${barras(v.datos || {}).map(b => `<li><span>${b.nombre}</span><i><s style="width:${b.valor * 10}%"></s></i><em>${b.texto}</em></li>`).join('')}</ul>`;
     return;
   }
   const f = c.ficha;
   d.innerHTML = `<div class="ficha-cabeza">${c.foto ? `<img src="${c.foto}" alt="">` : ''}<div><b>${esc_(c.nombre)}</b>
       <small>${esc_(descGenerado(f))}</small>
       <small class="semilla">Semilla ${c.semilla}</small></div></div>
-    <ul class="barras">${f.barras.map(b => `<li><span>${b.nombre}</span><i><s style="width:${b.valor * 10}%"></s></i><em>${b.texto}</em></li>`).join('')}</ul>
+    <ul class="barras">${(v.kit && v.datos ? barras(v.datos) : f.barras).map(b => `<li><span>${b.nombre}</span><i><s style="width:${b.valor * 10}%"></s></i><em>${b.texto}</em></li>`).join('')}</ul>
     <div class="fila-botones">
       <button data-f="otro">${f.moto ? '🏍 Generar otra' : '🎲 Generar otro'}</button>
       ${c.guardado ? '<button data-f="quitar">🗑 Quitar del garaje</button>' : '<button data-f="guardar">⭐ Guardar en el garaje</button>'}
@@ -233,6 +260,7 @@ for (const id of ['sel-ayudas', 'p-ayudas']) {
   };
 }
 $('sel-publico').onchange = e => { prefs.publico = e.target.checked; guardarPrefs(); };
+$('sel-prep').onchange = e => { prefs.prep = e.target.value; guardarPrefs(); pintarMenu(); };
 $('sel-barra').checked = !!prefs.barraFocos;
 $('sel-barra').onchange = e => { prefs.barraFocos = e.target.checked; guardarPrefs(); };
 $('btn-abrir-esc').onclick = () => $('fichero-esc').click();
@@ -388,6 +416,21 @@ let lucesCoche = null, lucesModo = 'apagadas', barraCoche = null;
 const NOMBRE_LUCES = { apagadas: '💡 Luces apagadas', cortas: '💡 Cortas', largas: '💡 Largas' };
 // El modelo 3D de un coche del menú (fijo, cargado de un .glb, o generado con su semilla)
 async function modeloDe(c) {
+  if (c.kit) { // coche con preparación rally: se construye con el creador, con su kit
+    textoCarga(`Preparando el coche (kit ${PREPARACIONES[c.kit].nombre}) con el creador de Hacer coches…`);
+    try {
+      let grupo;
+      if (c.base.semilla) {
+        const g = await generarCoche(c.base.semilla, c.kit);
+        if (!c.datos) c.datos = datosPreparados(g.datos, c.kit, PARAMS_BASE);
+        grupo = g.grupo;
+      } else grupo = await cocheDelCreador(c.base.id, c.kit);
+      return await cargarCoche(grupo);
+    } catch (e) {
+      console.warn('Preparación rally', e); aviso('No se pudo preparar el coche: va de serie (' + e.message + ')', 5000);
+      return modeloDe(c.base);
+    }
+  }
   let fuente = c.bytes || (c.archivo && url(c.archivo));
   if (c.semilla) { // coche generado: su grupo 3D si está recién hecho; si no, se vuelve a construir con la semilla
     textoCarga('Construyendo el coche con el creador de Hacer coches…');
@@ -407,7 +450,7 @@ function ponerReflejos(objeto) {
   });
 }
 async function prepararCoche() {
-  if (modelo && datosCoche === elegidoCoche && coche && coche.pista === pista && barraCoche === !!prefs.barraFocos) {
+  if (modelo && datosCoche === cocheCarrera() && coche && coche.pista === pista && barraCoche === !!prefs.barraFocos) {
     if (pegatinasCoche !== prefs.dorsal + prefs.colorPegatinas) { // has cambiado de dorsal
       try { ponerPegatinas(modelo, { dorsal: prefs.dorsal, color: prefs.colorPegatinas }); } catch (e) { console.warn('Pegatinas', e); }
       pegatinasCoche = prefs.dorsal + prefs.colorPegatinas;
@@ -415,7 +458,7 @@ async function prepararCoche() {
     return;
   }
   if (modelo) scene.remove(modelo.objeto);
-  const c = elegidoCoche;
+  const c = cocheCarrera();
   modelo = await modeloDe(c);
   ponerReflejos(modelo.objeto);
   try { ponerPegatinas(modelo, { dorsal: prefs.dorsal, color: prefs.colorPegatinas }); } catch (e) { console.warn('Pegatinas', e); }
@@ -543,7 +586,7 @@ async function prepararFantasma() {
   const f = await decodificar(texto);
   if (f.datos.version && f.datos.version !== versionEsc) return; // de otra versión del circuito
   // su coche, si lo tenemos (fijo o generado); si no, el tuyo
-  const c = indiceCoches.find(x => x.id === f.datos.coche) || (/^gen:\d+$/.test(f.datos.coche || '') ? entradaGenerado(+f.datos.coche.slice(4)) : null) || elegidoCoche;
+  const c = cocheDeId(f.datos.coche) || cocheCarrera();
   textoCarga('Preparando el fantasma…');
   let m;
   try { m = await modeloDe(c); } catch (e) { m = await modeloDe(elegidoCoche); }
@@ -923,7 +966,9 @@ function infoEsc(s) {
 const compartible = s => !!(s && (s.plantilla || s.archivo || s.url));
 // El coche de otro jugador: uno de la lista, el generado de su semilla o, si no se puede (un .glb suyo), uno fijo
 function cocheDe(info) {
-  if (info && info.semilla) return entradaGenerado(info.semilla);
+  const kit = info && separarId(info.id).kit;
+  if (info && info.semilla) return variante(entradaGenerado(info.semilla), kit || 'serie');
+  if (kit) { const v = cocheDeId(info.id); if (v) return v; }
   return (info && indiceCoches.find(c => c.id === info.id && (c.archivo || c.bytes == null) && !c.semilla)) || indiceCoches.find(c => c.archivo) || elegidoCoche;
 }
 function colorDe(id) {
@@ -934,7 +979,7 @@ function colorDe(id) {
 // Lo que publicas en la sala: nombre, coche y lo elegido en el menú (que vale si eres el anfitrión)
 function sincronizarYo() {
   if (!sala) return;
-  const c = { nombre: prefs.piloto || 'Piloto', coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas };
+  const c = { nombre: prefs.piloto || 'Piloto', coche: infoCoche(cocheCarrera()), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas };
   if (JSON.stringify(c) !== JSON.stringify({ nombre: sala.yo.nombre, coche: sala.yo.coche, conf: sala.yo.conf, dorsal: sala.yo.dorsal, colorPegatinas: sala.yo.colorPegatinas })) sala.publicar(c);
 }
 // Si no eres el anfitrión: su circuito y sus vueltas. → ¿ha cambiado algo?
@@ -961,7 +1006,7 @@ async function entrarSala(codigo) {
   if (!prefs.piloto) { aviso('Pon antes tu nombre de piloto (arriba, en la clasificación)'); const n = $('nombre-piloto'); if (n) n.focus(); return; }
   if (sala) await salirSala(true);
   grupo.uniendo = true; grupo.error = null; grupo.codigoPedido = codigo; pintarGrupo();
-  const s = new Sala(cfg, { id: idNuevo(), nombre: prefs.piloto, coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas, fase: 'menu', carrera: null },
+  const s = new Sala(cfg, { id: idNuevo(), nombre: prefs.piloto, coche: infoCoche(cocheCarrera()), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas, fase: 'menu', carrera: null },
     { directa: params.get('p2p') !== '0', depurar: params.has('depurar') });
   s.on('pilotos', alCambiarPilotos).on('mensaje', alMensaje).on('red', () => pintarGrupo())
     .on('estado', (id, v) => { grupo.ultimos.set(id, v); const r = grupo.rivales.get(id); if (r) r.recibir(v, performance.now() / 1000); })
@@ -1232,15 +1277,18 @@ if (window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').
   await cargarIndices();
   elegidoEsc = indiceEsc.find(s => s.id === (params.get('escenario') || prefs.escenario)) || indiceEsc[0] || null;
   // ?coche=gen:12345 (o la preferencia guardada) → ese coche generado, aunque no esté en el garaje
-  const pc = params.get('coche') || prefs.coche;
+  const sepC = separarId(params.get('coche') || prefs.coche); // ?coche=retro@wrc → el retro con el kit WRC
+  if (sepC.kit) { prefs.prep = sepC.kit; }
+  const pc = sepC.id;
   if (/^gen:\d+$/.test(pc || '') && !indiceCoches.some(c => c.id === pc)) { indiceCoches.push(entradaGenerado(+pc.slice(4))); setTimeout(() => nuevoGenerado(+pc.slice(4)), 50); }
-  elegidoCoche = indiceCoches.find(c => c.id === pc) || indiceCoches[0] || null;
+  elegidoCoche = indiceCoches.find(c => c.id === sepC.id) || indiceCoches[0] || null;
   // ?escenario=<dirección de un .json> también vale
   const pe = params.get('escenario');
   if (pe && !indiceEsc.some(s => s.id === pe) && /\.json($|\?)/.test(pe)) { elegidoEsc = { id: 'url:' + pe, nombre: pe.split('/').pop(), desc: pe, icono: '🔗', url: pe }; indiceEsc.push(elegidoEsc); }
   if (params.get('vueltas')) prefs.vueltas = +params.get('vueltas');
   if (params.get('camara')) prefs.camara = params.get('camara');
   if (params.get('calidad')) prefs.calidad = params.get('calidad');
+  if (PREPARACIONES[params.get('prep')]) prefs.prep = params.get('prep');
   if (params.has('hora')) { prefs.hora = params.get('hora'); $('sel-hora').value = prefs.hora; }
   if (TIEMPOS[params.get('tiempo')]) { prefs.tiempo = params.get('tiempo'); $('sel-tiempo').value = prefs.tiempo; }
   pintarMenu();

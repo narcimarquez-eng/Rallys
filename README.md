@@ -204,6 +204,22 @@ contacto de las ruedas; el manillar gira menos que las ruedas de la física, por
 Siempre lleva algo de control de estabilidad (el piloto la equilibra: no hace trompos como un coche) y reparte la frenada
 hacia delante. Las pegatinas van en la placa de delante y a los lados del colín.
 
+## Preparación rally
+En el menú, **🏁 Preparación** (por defecto *WRC Asfalto*): los kits de «Preparación Rally / WRC» de Hacer coches,
+montados sobre el coche elegido (los fijos y los generados; las motos, el camión y el monster truck van de serie):
+
+| Kit | Piezas (las del creador) | Física |
+|---|---|---|
+| De serie | El coche tal cual (el `.glb` de `coches/`) | La de `coches/indice.json` |
+| WRC Asfalto | Alerón biplano, toma de techo, 4 focos, aletines, jaula, faldillas, llantas de 15 radios, *racing* | +18 % potencia, −5 % peso, +7 % agarre en asfalto, frenos |
+| Tierra / Grava | 6 focos, aletines, cubrecárter, faldillas, ruedas de tacos, más alto | +12 % potencia, +12 % agarre en tierra, +6 cm de suspensión |
+| Grupo B 80s | Aletines anchos, barra de 4 focos, alerón Grupo B, turbofans | +40 % potencia, −10 % peso |
+| Raid / Safari | Defensa, barra LED, baca completa, snorkel, muy alto | +12 % agarre en tierra, +9 cm de suspensión, más pesado |
+
+El coche preparado se construye con el creador al empezar (el puente pulsa el botón del kit, así que sale igual que
+allí; unos segundos la primera vez). Se llama `<coche>@<kit>` (`?coche=retro@safari`), y así viaja en las salas, los
+fantasmas y la clasificación. Sus focos de rally se encienden con las largas.
+
 ## Coches generados al momento (🎲)
 
 En el menú, **🎲 Generar un coche nuevo** crea un coche con el creador realista (lo mismo que su botón «🎲 Aleatorio»;
@@ -235,6 +251,7 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `obstaculos.js` | Choques: troncos de árboles y rocas (leídos de lo que dibuja Mundos-), **casas, fuente y farolas del pueblo** (los `colliders` de su generador), **la iglesia** y demás `.glb` (su caja), cajas y muros, postes de meta y controles, **barreras** de los caminos (guardarraíl, muro, neumáticos… y la cinta y los conos, que solo frenan) y pretiles de los puentes. |
 | `cronometro.js` | Salida, controles en orden, vueltas, meta, parciales contra la mejor vuelta y récords. Si el camino no es circuito, es un tramo de una pasada. |
 | `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape, golpes, lluvia y truenos con Web Audio (sin archivos) · polvo, barro, salpicaduras y agua pulverizada. |
+| `preparacion.js` | Los kits de preparación rally: qué botón del creador pulsar y cómo cambian la física. |
 | `luces.js` | Faros (cortas y largas), focos de rally o barra del techo, pilotos, freno, marcha atrás y halos. |
 | `tiempo.js`, `marcas.js` | Seco, lluvia o tormenta: gotas, cielo encapotado, relámpagos y los charcos que se ven · marcas de las ruedas según la superficie. |
 | `main.js` | Menú, carga, bucle (física a 120 Hz), HUD y minimapa, carreras en grupo y pantalla completa. `window.__rallys` deja probarlo desde la consola (piloto automático incluido). |

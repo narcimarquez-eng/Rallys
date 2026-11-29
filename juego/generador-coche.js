@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PARAMS_BASE } from './coche.js';
+import { PREPARACIONES } from './preparacion.js';
 
 // Generador de números al azar con semilla (mulberry32)
 function azar(semilla) {
@@ -176,13 +177,27 @@ function copiar(o) {
 
 // El coche en 3D (un THREE.Group de este lado) con su configuración y sus estadísticas. Tarda menos de un segundo
 // (más la primera vez, que hay que abrir el creador).
-export async function generarCoche(semilla) {
+// kit: una preparación rally (preparacion.js) o nada (de serie)
+export async function generarCoche(semilla, kit) {
   const api = await abrirCreador();
-  const r = await api.coche({ semilla, clase: esSemillaMoto(semilla) ? 'moto' : 'coche' });
+  const P = PREPARACIONES[kit];
+  const r = await api.coche({ semilla, clase: esSemillaMoto(semilla) ? 'moto' : 'coche', rally: P && P.boton });
   geometrias.clear(); materiales.clear(); // (las texturas del creador se reutilizan de un coche a otro)
   const grupo = copiar(r.objeto);
   grupo.name = 'CocheGenerado';
   return { grupo, config: r.config, ...estadisticas(semilla, r.config) };
+}
+
+// Un coche fijo (un diseño del creador: «retro», «gt4»…) con una preparación rally, construido al momento
+export async function cocheDelCreador(preset, kit) {
+  const api = await abrirCreador();
+  if (!api.presets[preset]) throw new Error('El creador no tiene el diseño ' + preset);
+  const P = PREPARACIONES[kit];
+  const r = await api.coche({ preset, rally: P && P.boton });
+  geometrias.clear(); materiales.clear();
+  const grupo = copiar(r.objeto);
+  grupo.name = 'CochePreparado';
+  return grupo;
 }
 
 // Estadísticas: solo dependen de la semilla y de la configuración que sacó el creador
