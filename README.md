@@ -225,9 +225,9 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `pegatinas.js`, `publico.js` | Pegatinas de rally proyectadas sobre la carrocería y el público (aldeanos de Armaduras-glb) en los puntos clave. |
 | `sala.js`, `rivales.js` | Carreras en grupo: la sala (Supabase Realtime + WebRTC) y los coches de los demás, interpolados ([docs/GRUPO.md](docs/GRUPO.md)). |
 
-`npm test` prueba sin navegador una vuelta entera (y, aparte, el manejo de coches y motos, y la lluvia: frenada en mojado
-y charcos) con piloto automático (los 5 controles en orden, el puente por
-encima del cauce, asfalto/grava/adoquín y la meta) y un choque contra el guardarraíl.
+`npm test` prueba sin navegador una vuelta entera con piloto automático (los 5 controles en orden, el puente por
+encima del cauce, asfalto/grava/adoquín y la meta), un choque contra el guardarraíl, el manejo de coches y motos, y la
+lluvia (frenada en mojado y charcos).
 
 ## Plan por fases
 1. ✅ **Base**: escenario de Mundos- dibujado igual que en el visor, coche de Hacer coches, salida desde «inicio».
