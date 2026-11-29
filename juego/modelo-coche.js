@@ -10,6 +10,9 @@
 //  · Trae luces puntuales (una por rueda y otra en la cabina) y, si había una zona seleccionada al exportar, la caja
 //    azul de selección (malla en alambre sin nombre). Aquí se quitan; también las mallas con vértices NaN (algunas
 //    piezas de detalle salen con medidas NaN).
+//  · Camión 6x4: dos ejes traseros, «Wheel_RL/RR» y «Wheel_R2L/R2R» (para la física, un eje trasero en medio).
+//  · Motos («Motorcycle»): «WheelSpin_F» y «WheelSpin_R»; el tren delantero cuelga de «Wheel_FL», cuyo eje Y local es
+//    el de la dirección (con su lanzamiento). Aquí se les sienta un piloto y se inclinan en las curvas (colocarCoche).
 // Cualquier otro .glb también vale: si no tiene ruedas con nombre se buscan por forma, y si no hay, el coche se mueve
 // igual (sin ruedas animadas). Se escala a un largo creíble si viene en otras unidades.
 import * as THREE from 'three';
@@ -43,10 +46,20 @@ export async function cargarCoche(fuente, opciones) {
 
   // Ruedas: por nombre, y si no, mallas o grupos casi cilíndricos cerca de las cuatro esquinas inferiores
   let ruedas = [];
-  // (en la versión realista del creador, «WheelSpin_FL»… es la parte que gira; la pinza de freno va aparte)
-  raiz.traverse(o => { if (/^WheelSpin_[FR][LR]$/.test(o.name)) ruedas.push(o); });
-  if (ruedas.length < 4) { ruedas = []; raiz.traverse(o => { if (/^(wheel|rueda)(_\d+)?$/i.test(o.name) && !ruedas.some(r => isAncestro(r, o))) ruedas.push(o); }); }
-  if (ruedas.length < 4) ruedas = buscarRuedasPorForma(raiz);
+  // Moto: dos ruedas en el plano x = 0 (no se sacan de su sitio: la delantera gira con la horquilla)
+  let ruedaMotoF = null, ruedaMotoR = null, direccionMoto = null;
+  raiz.traverse(o => {
+    if (o.name === 'WheelSpin_F') ruedaMotoF = o; else if (o.name === 'WheelSpin_R') ruedaMotoR = o;
+    else if (o.name === 'Wheel_FL' && !o.isMesh && !direccionMoto && /Moto|Motorcycle/.test((o.parent && o.parent.name) || '')) direccionMoto = o;
+  });
+  const esMoto = !!(ruedaMotoF && ruedaMotoR);
+  if (esMoto) raiz.traverse(o => { if (/^SideStand/.test(o.name)) o.visible = false; }); // la pata de cabra
+  // (en la versión realista del creador, «WheelSpin_FL»… es la parte que gira; la pinza de freno va aparte; el camión
+  // 6x4 tiene además «WheelSpin_R2L/R2R»)
+  if (!esMoto) raiz.traverse(o => { if (/^WheelSpin_(F|R|R2)[LR]$/.test(o.name)) ruedas.push(o); });
+  if (esMoto) ruedas = [ruedaMotoF, ruedaMotoR];
+  else if (ruedas.length < 4) { ruedas = []; raiz.traverse(o => { if (/^(wheel|rueda)(_\d+)?$/i.test(o.name) && !ruedas.some(r => isAncestro(r, o))) ruedas.push(o); }); }
+  if (!esMoto && ruedas.length < 4) ruedas = buscarRuedasPorForma(raiz);
   const caja = new THREE.Box3();
   const cajaCuerpo = new THREE.Box3();
   raiz.traverse(o => {
@@ -59,9 +72,9 @@ export async function cargarCoche(fuente, opciones) {
   // Escala: un coche mide entre 2,5 y 7 m; si no, se lleva a 4,3 m
   const largo0 = caja.max.z - caja.min.z, ancho0 = caja.max.x - caja.min.x;
   let escala = opciones.escala || 1;
-  if (!opciones.escala && (Math.max(largo0, ancho0) < 2.2 || Math.max(largo0, ancho0) > 9)) escala = 4.3 / Math.max(largo0, ancho0);
+  if (!opciones.escala && !esMoto && (Math.max(largo0, ancho0) < 2.2 || Math.max(largo0, ancho0) > 9)) escala = 4.3 / Math.max(largo0, ancho0);
   // modelo «de lado» (largo en x): se gira para que el largo vaya en z
-  const deLado = ancho0 > largo0 * 1.3;
+  const deLado = !esMoto && ancho0 > largo0 * 1.3;
 
   const contenedor = new THREE.Group();
   const cuerpo = new THREE.Group(); // cabecea y se balancea; dentro va el modelo tal cual (con su giro y escala)
@@ -79,9 +92,15 @@ export async function cargarCoche(fuente, opciones) {
   total.setFromObject(raiz);
 
   let medidas;
-  if (centros.length >= 4) {
+  if (esMoto) {
+    const [f, r] = centros;
+    // la física va con cuatro ruedas: para la moto, una vía pequeña de mentira (el balanceo es su inclinación)
+    medidas = { ejeDel: f.c.z, ejeTras: r.c.z, batalla: f.c.z - r.c.z, via: 0.5, radio: (f.radio + r.radio) / 2, moto: true };
+  } else if (centros.length >= 4) {
     const zs = centros.map(w => w.c.z), xs = centros.map(w => Math.abs(w.c.x));
-    const ejeDel = Math.max(...zs), ejeTras = Math.min(...zs);
+    // con dos ejes traseros (camión 6x4), el trasero de la física va entre los dos
+    const zMax = Math.max(...zs), traseras = zs.filter(z => z < zMax - 0.5);
+    const ejeDel = zMax, ejeTras = traseras.length ? traseras.reduce((a, b) => a + b, 0) / traseras.length : Math.min(...zs);
     medidas = { ejeDel, ejeTras, batalla: ejeDel - ejeTras, via: 2 * xs.reduce((a, b) => a + b, 0) / xs.length, radio: centros.reduce((a, w) => a + w.radio, 0) / centros.length };
   } else {
     const L = total.max.z - total.min.z;
@@ -93,6 +112,7 @@ export async function cargarCoche(fuente, opciones) {
   });
   // Ruedas: se sacan a un pivote propio (dirección y suspensión) en coordenadas del contenedor
   const piezasRueda = [];
+  if (esMoto) centros.length = 0; // las ruedas de la moto se quedan en la moto (ver abajo)
   for (const w of centros) {
     const pivote = new THREE.Group();
     pivote.position.copy(w.c);
@@ -132,17 +152,24 @@ export async function cargarCoche(fuente, opciones) {
   let parabrisas = null;
   raiz.traverse(o => { if (!parabrisas && o.isMesh && /windshield|parabrisas/i.test(o.name)) parabrisas = new THREE.Box3().setFromObject(o); });
   let capo;
-  if (parabrisas) capo = new THREE.Vector3(0, parabrisas.min.y + 0.32, parabrisas.max.z + 0.12);
+  if (esMoto) capo = null; // (la moto pone el suyo)
+  else if (parabrisas) capo = new THREE.Vector3(0, parabrisas.min.y + 0.32, parabrisas.max.z + 0.12);
   else {
     const altoCapo = alturaEn(medidas.ejeDel) || medidas.techo * 0.65;
     capo = new THREE.Vector3(0, Math.min(medidas.techo - 0.05, altoCapo + 0.42), medidas.ejeDel - medidas.batalla * 0.15);
+  }
+
+  let moto = null;
+  if (esMoto) {
+    moto = prepararMoto(raiz, cuerpo, ruedaMotoF, ruedaMotoR, direccionMoto, medidas);
+    ojos = moto.ojos; capo = moto.capo;
   }
 
   raiz.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = true; } });
   // Puntos de las cámaras de capó y cabina, pegados a la carrocería (cabecean y se balancean con ella)
   const anclaCabina = new THREE.Object3D(); anclaCabina.position.copy(ojos); cuerpo.add(anclaCabina);
   const anclaCapo = new THREE.Object3D(); anclaCapo.position.copy(capo); cuerpo.add(anclaCapo);
-  return { objeto: contenedor, carroceria: cuerpo, ruedas: piezasRueda, medidas, ojos, capo, anclaCabina, anclaCapo };
+  return { objeto: contenedor, carroceria: cuerpo, ruedas: piezasRueda, medidas, ojos, capo, anclaCabina, anclaCapo, moto };
 }
 
 function isAncestro(a, o) { while (o) { if (o === a) return true; o = o.parent; } return false; }
@@ -182,11 +209,20 @@ export function colocarCoche(modelo, coche) {
   car.rotation.order = 'YXZ';
   const pivoteZ = coche.cdgZ, pivoteY = coche.p.alturaCdg;
   car.rotation.x = -coche.cab; car.rotation.z = coche.bal;
-  // compensar para que gire alrededor del cdg y no del origen del modelo
+  // compensar para que gire alrededor del cdg y no del origen del modelo (la moto se inclina sobre la línea de
+  // contacto de las ruedas, en el suelo)
   const q = new THREE.Quaternion().setFromEuler(car.rotation);
-  const piv = new THREE.Vector3(0, pivoteY, pivoteZ);
+  const piv = new THREE.Vector3(0, modelo.moto ? 0 : pivoteY, pivoteZ);
   const rot = piv.clone().applyQuaternion(q);
   car.position.copy(piv).sub(rot);
+  if (modelo.moto) {
+    const mt = modelo.moto;
+    // la suspensión de la física sube y baja toda la moto (el suelo, bajo las ruedas)
+    car.position.y += ((coche.ruedas[0].y + coche.ruedas[2].y) / 2 - coche.y - coche.m.radio);
+    mt.ruedaF.rotation.x = coche.ruedas[0].vueltas; mt.ruedaR.rotation.x = coche.ruedas[2].vueltas;
+    // el manillar: el ángulo de las ruedas de la física, menos a alta velocidad (la moto gira inclinándose)
+    if (mt.direccion) mt.direccion.quaternion.copy(mt.qDireccion).multiply(_q.setFromAxisAngle(_y, coche.giro * mt.factorGiro));
+  }
   for (let k = 0; k < modelo.ruedas.length; k++) {
     const w = modelo.ruedas[k];
     // rueda física que le toca (0 DI, 1 DD, 2 TI, 3 TD)
@@ -195,4 +231,70 @@ export function colocarCoche(modelo, coche) {
     w.giro.rotation.y = w.del ? coche.giro : 0;
     w.giro.rotation.x = f.vueltas;
   }
+}
+
+const _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0);
+
+// Moto: deja las ruedas en su sitio (la delantera gira con la horquilla), le sienta un piloto entre el asiento, el
+// manillar y las estriberas, y pone la cámara de «cabina» en el casco y la de «capó» sobre el manillar.
+function prepararMoto(raiz, cuerpo, ruedaF, ruedaR, direccion, medidas) {
+  cuerpo.updateMatrixWorld(true);
+  const enCuerpo = o => { const b = new THREE.Box3(); o.traverse(m => { if (m.isMesh && m.visible) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); } }); return b; };
+  const buscar = re => { let r = null; raiz.traverse(o => { if (!r && re.test(o.name)) r = o; }); return r; };
+  const L = medidas.batalla;
+  const asientoO = buscar(/^RiderSeat/), manillarO = buscar(/^Grips$/) || buscar(/^Handlebar/), estriberasO = buscar(/^Footpegs$/);
+  const asiento = asientoO ? enCuerpo(asientoO) : null, manillar = manillarO ? enCuerpo(manillarO) : null, estriberas = estriberasO ? enCuerpo(estriberasO) : null;
+  const zM = medidas.ejeTras + L / 2;
+  const puno = manillar ? new THREE.Vector3(Math.max(0.28, manillar.max.x - 0.05), (manillar.min.y + manillar.max.y) / 2, (manillar.min.z + manillar.max.z) / 2)
+    : new THREE.Vector3(0.33, 1.0, medidas.ejeDel - L * 0.25);
+  const pie = estriberas ? new THREE.Vector3(Math.max(0.16, estriberas.max.x - 0.04), (estriberas.min.y + estriberas.max.y) / 2 + 0.03, (estriberas.min.z + estriberas.max.z) / 2)
+    : new THREE.Vector3(0.18, 0.36, zM - 0.1);
+  // cadera: sobre el asiento, a unos 55 cm por detrás de los puños (dentro del asiento)
+  let cadera;
+  if (asiento) {
+    const z = Math.max(asiento.min.z + 0.12, Math.min(asiento.max.z - 0.08, puno.z - 0.56));
+    cadera = new THREE.Vector3(0, asiento.max.y + 0.09, z);
+  } else cadera = new THREE.Vector3(0, puno.y - 0.12, puno.z - 0.56);
+  const piloto = new THREE.Group(); piloto.name = 'Piloto';
+  const mono = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.62, metalness: 0.05 });
+  const casco = new THREE.MeshStandardMaterial({ color: 0xe8541e, roughness: 0.25, metalness: 0.1 });
+  const visera = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.08, metalness: 0.6 });
+  const botas = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+  const hueso = (a, b, r, mat, nombre) => {
+    const largo = a.distanceTo(b);
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, largo), 4, 10), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(_y, b.clone().sub(a).normalize());
+    m.name = nombre; piloto.add(m); return m;
+  };
+  // tronco: de la cadera hacia los puños, inclinado según lo lejos que estén (en las deportivas, casi tumbado)
+  const dz = puno.z - cadera.z, alcance = Math.hypot(dz, puno.y - cadera.y);
+  const tronco = 0.56, brazo = 0.56;
+  const inclin = Math.max(0.12, Math.min(1.05, Math.acos(Math.max(-1, Math.min(1, (tronco * tronco + alcance * alcance - brazo * brazo) / (2 * tronco * alcance)))) + Math.atan2(puno.y - cadera.y, dz)));
+  const hombros = new THREE.Vector3(0, cadera.y + Math.sin(inclin) * tronco, cadera.z + Math.cos(inclin) * tronco * 0.92);
+  hueso(cadera, hombros, 0.17, mono, 'PilotoTronco');
+  const cuello = hombros.clone().add(new THREE.Vector3(0, 0.1, 0.03));
+  const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 14), casco); cabeza.name = 'PilotoCasco';
+  cabeza.position.copy(cuello).add(new THREE.Vector3(0, 0.12, 0.04)); piloto.add(cabeza);
+  // visera: un trozo de esfera algo mayor, delante (phi = π/2 es +z en SphereGeometry)
+  const vis = new THREE.Mesh(new THREE.SphereGeometry(0.149, 18, 10, Math.PI / 2 - 0.85, 1.7, 1.05, 0.62), visera); vis.name = 'PilotoVisera';
+  vis.position.copy(cabeza.position); piloto.add(vis);
+  for (const s of [1, -1]) {
+    const h = hombros.clone().setX(s * 0.19), p = puno.clone().setX(s * puno.x);
+    // codo: a medio camino, un poco hacia fuera y abajo
+    const codo = h.clone().lerp(p, 0.5).add(new THREE.Vector3(s * 0.08, -0.06, 0));
+    hueso(h, codo, 0.06, mono, 'PilotoBrazo'); hueso(codo, p, 0.052, mono, 'PilotoAntebrazo');
+    const cad = cadera.clone().setX(s * 0.12), pe = pie.clone().setX(s * pie.x);
+    // rodilla: delante, abrazando el depósito
+    const rodilla = cad.clone().lerp(pe, 0.45).add(new THREE.Vector3(s * 0.07, 0.12, 0.3));
+    hueso(cad, rodilla, 0.085, mono, 'PilotoMuslo'); hueso(rodilla, pe, 0.065, botas, 'PilotoPierna');
+  }
+  piloto.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  cuerpo.add(piloto);
+  const qDireccion = direccion ? direccion.quaternion.clone() : null;
+  return {
+    ruedaF, ruedaR, direccion, qDireccion, piloto, factorGiro: 0.55,
+    ojos: cabeza.position.clone().add(new THREE.Vector3(0, 0.02, 0.16)),
+    capo: new THREE.Vector3(0, Math.max(puno.y, hombros.y - 0.1) + 0.12, puno.z + 0.12)
+  };
 }

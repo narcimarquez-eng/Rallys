@@ -36,7 +36,8 @@ Escenarios que se pueden cargar:
 - Si el juego y Mundos- se publican en el mismo sitio (p. ej. los dos en `narcimarquez-eng.github.io`), salen además
   **los escenarios guardados en el Creador** (comparten el almacén del navegador).
 
-Coches: los de `coches/indice.json` (exportados de Hacer coches, con su masa y potencia) o **📂 cualquier `.glb`**.
+Vehículos: los 16 de `coches/indice.json` (exportados de Hacer coches, con su masa y potencia: 11 coches, entre ellos un
+WRC, un 4x4, un buggy, un monster truck y un camión 6x4, y **5 motos**) o **📂 cualquier `.glb`**.
 Los récords (mejor vuelta con sus parciales y mejor carrera por número de vueltas) se guardan en el navegador.
 
 ## Clasificación online y fantasmas
@@ -125,16 +126,17 @@ tools/actualizar-mundos.sh --rama claude/world-generator-viewer-kk0hn3   # clona
 El escenario se dibuja con `Escena3D` de Mundos- tal cual, así que se ve igual que en el visor.
 
 ## Los coches de Hacer coches
-Se usa el **creador realista**, el que está publicado en GitHub Pages
-(<https://narcimarquez-eng.github.io/Hacer-coches-/Parametric%20Car%203D%20Studio%20(2).html>, ahora el commit `59f12ce`
-de la rama `ccr-b02f9bfd-g5ar6l`): carrocería por
+Se usa el **creador realista** «Parametric Car 3D Studio (2).html», ahora el de la rama `claude/kind-planck-jlz660`
+(commit `181b132`), el de los **16 vehículos** (coches, 4x4, buggy, monster truck, camión 6x4 y cinco motos de chasis
+realista). GitHub Pages sigue con el anterior (`59f12ce`, sin motos), así que se copió de la carpeta: carrocería por
 secciones, piezas modeladas en Blender incrustadas en la página, ópticas recortadas con booleanas…). La página
 `parametric_car.html` de `main` es la versión antigua, de cajas, y ya no se usa.
 
 ```bash
 tools/actualizar-hacer-coches.sh                 # copia el creador publicado en GitHub Pages (por defecto)
+tools/actualizar-hacer-coches.sh --rama claude/kind-planck-jlz660   # la rama con las motos (la que se usa ahora)
 tools/actualizar-hacer-coches.sh --rama main     # u otra rama, o una carpeta: tools/actualizar-hacer-coches.sh ../Hacer-coches-
-node tools/exportar-coches-fijos.cjs             # (con el juego servido en :8080) rehace coches/*.glb y sus fotos
+node tools/exportar-coches-fijos.cjs             # rehace coches/*.glb y sus fotos (sirve él mismo los archivos)
 ```
 `actualizar-hacer-coches.sh` copia la página **entera y sin tocarla** en `vendor/hacer-coches/creador.html` y solo le
 añade al final un «puente» (`window.__rallys`) para pedirle coches desde el juego. Así, cuando el creador mejore, basta
@@ -145,19 +147,34 @@ Formato del coche (lo que sale del creador, en `.glb` o directamente como grupo 
 - **Ruedas separadas**: `Wheel_FL`, `Wheel_FR`, `Wheel_RL`, `Wheel_RR` (buje, con la pinza de freno) y dentro
   `WheelSpin_…`, la parte que gira, con el origen en el centro de la rueda.
 - El conductor va en −x (`SeatFront_-1`): de ahí sale la cámara de cabina; la de capó, delante del `Windshield`.
+- **Camión 6x4**: dos ejes traseros (`Wheel_RL/RR` y `Wheel_R2L/R2R`); la física pone su eje trasero entre los dos y
+  las seis ruedas giran y suben y bajan.
+- **Motos** (`Motorcycle`): `WheelSpin_F` y `WheelSpin_R`; el tren delantero cuelga de `Wheel_FL`, cuyo eje Y es el de
+  la dirección (con su lanzamiento), y gira con el manillar. El creador las apoya en la pata de cabra: el puente las
+  pide derechas y sin la pata. El juego les **sienta un piloto** (mono, casco y visera) entre el asiento, los puños y
+  las estriberas (`RiderSeat`, `Grips`, `Footpegs`); la cámara de cabina va en su casco y la de capó sobre el manillar.
 
 `juego/modelo-coche.js` lo encaja: detecta ruedas, ejes, batalla, vía, radio y medidas, saca cada rueda a un pivote
 (dirección + giro + suspensión), pone la carrocería en otro (cabeceo y balanceo) y coloca las cámaras. Con otros
 `.glb` busca las ruedas por forma y, si vienen en otra escala o «de lado», los corrige.
 
-**Coches fijos** (`coches/`): los seis diseños del creador (fastback, crossover, hatch retro, GT cuatro puertas,
-monovolumen y el SUV de parrilla paramétrica), exportados en su versión ligera (gltfpack, 2–3 MB cada uno). Sus datos
-para la física (peso, potencia, tracción, suspensión, neumáticos) están en `coches/indice.json`.
+**Vehículos fijos** (`coches/`): los 16 diseños del creador (fastback, crossover, hatch retro, GT cuatro puertas,
+monovolumen, SUV de parrilla paramétrica, Rally WRC, todoterreno 4x4, buggy Baja, monster truck, camión 6x4 y las motos
+Rally Dakar, Trail Adventure, Superbike, Naked y Cruiser), exportados en su versión ligera (gltfpack, 3–5 MB cada uno).
+Sus datos para la física (peso, potencia, tracción, suspensión, neumáticos) están en `coches/indice.json`; las motos
+llevan `"moto": true` y su peso es el de la moto con el piloto.
+
+**Cómo va una moto**: la misma física de cuatro ruedas, con una vía pequeña de mentira, pero en vez de balancearse hacia
+fuera se **inclina hacia dentro de la curva** lo que pide la fuerza centrífuga (velocidad × giro), sobre la línea de
+contacto de las ruedas; el manillar gira menos que las ruedas de la física, porque la moto gira sobre todo inclinándose.
+Siempre lleva algo de control de estabilidad (el piloto la equilibra: no hace trompos como un coche) y reparte la frenada
+hacia delante. Las pegatinas van en la placa de delante y a los lados del colín.
 
 ## Coches generados al momento (🎲)
 
-En el menú, **🎲 Generar un coche nuevo** crea un coche con el creador realista (lo mismo que su botón «🎲 Aleatorio»)
-y le reparte unas **estadísticas al azar** que se ven en barras: potencia, aceleración (kg/CV), agarre en asfalto,
+En el menú, **🎲 Generar un coche nuevo** crea un coche con el creador realista (lo mismo que su botón «🎲 Aleatorio»;
+ahora también pueden salir un 4x4, un buggy, un monster truck o un camión) y **🏍 Generar una moto**, una de las cinco
+motos con sus piezas al azar (las semillas de motos van de 1 000 000 en adelante). A cada uno le reparte unas **estadísticas al azar** que se ven en barras: potencia, aceleración (kg/CV), agarre en asfalto,
 agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, la tracción y los neumáticos.
 
 - El creador se abre **oculto en un `<iframe>`** (la primera vez tarda unos segundos: son 3 MB) y se le pide el coche.
@@ -219,7 +236,8 @@ encima del cauce, asfalto/grava/adoquín y la meta) y un choque contra el guarda
    (escenario «Valle de las Encinas»). Y en `setHora`, a las 18:30 ya es de noche.
 
 ## Qué falta en Hacer coches
-1. `main` sigue con el creador antiguo: la versión buena es la de Pages (rama `ccr-b02f9bfd-g5ar6l`).
+1. `main` sigue con el creador antiguo, y Pages con el de `ccr-b02f9bfd-g5ar6l` (sin motos): la versión buena ahora es la
+   rama `claude/kind-planck-jlz660`. Al publicarla en Pages, `tools/actualizar-hacer-coches.sh` sin nada volverá a valer.
 2. Guardar en `extras` del glTF los datos del coche (batalla, vía, radio, asiento del conductor, masa y potencia
    sugeridas) y que el aleatorio sortee también el dibujo de los neumáticos (ahora lo pone el puente del juego).
 3. Exportar el `.glb` es lento (unos 20 s en un ordenador sin tarjeta gráfica): se va en las texturas.

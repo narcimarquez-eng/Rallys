@@ -1,4 +1,4 @@
-// Manejo: con las ayudas (altas y medias) ningún coche hace un trompo en maniobras normales con el teclado
+// Manejo: con las ayudas (altas y medias) ningún coche (ni moto) hace un trompo en maniobras normales con el teclado
 // (golpe de volante, eslalon y frenar en plena curva) en asfalto, grava y nieve, a 60 y 100 km/h.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,12 +7,14 @@ import { Coche, AYUDAS } from '../juego/coche.js';
 
 const COCHES = JSON.parse(fs.readFileSync(new URL('../coches/indice.json', import.meta.url), 'utf8'));
 const M = { ejeDel: 1.38, ejeTras: -1.3, batalla: 2.68, via: 1.7, radio: 0.36, largo: 4.1, ancho: 1.85, alto: 1.45, zCentro: 0.05, techo: 1.45 };
+// medidas de una moto (como las que saca modelo-coche.js: vía pequeña de mentira)
+const MM = { ejeDel: 0.75, ejeTras: -0.75, batalla: 1.5, via: 0.5, radio: 0.34, largo: 2.2, ancho: 0.85, alto: 1.4, zCentro: 0, techo: 1.4, moto: true };
 const dt = 1 / 120;
 const plana = tipo => ({ esc: { terreno: { tam: 1e5 } }, consultar: () => ({ y: 0, suelo: 0, tipo, agua: 0, camino: null }) });
 // el giro del teclado (controles.js): sube a 4,5/s (9/s al cambiar de lado) y vuelve a 8/s
 const teclado = (e, obj) => { const vel = obj === 0 ? 8 : (Math.sign(obj) !== Math.sign(e.g) && e.g !== 0 ? 9 : 4.5); e.g += Math.max(-vel * dt, Math.min(vel * dt, obj - e.g)); return e.g; };
 function maniobra(datos, ayudas, tipo, kmh, fn, seg) {
-  const c = new Coche(plana(tipo), M, Object.assign({}, datos, { ayudas }));
+  const c = new Coche(plana(tipo), datos.moto ? MM : M, Object.assign({}, datos, { ayudas }));
   c.reiniciar(0, 0, 0);
   const v = kmh / 3.6;
   for (let k = 0; k < 120 * 30 && c.velocidad < v; k++) c.paso(dt, { gas: 1, freno: 0, giro: 0 });

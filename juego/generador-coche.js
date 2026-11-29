@@ -8,7 +8,7 @@
 // Todo sale de una «semilla» (un número): la misma semilla da el mismo coche y las mismas estadísticas.
 //
 // Las estadísticas no son del todo al azar: parten de la carrocería y de los neumáticos que haya sacado el creador.
-//  · Carrocería (compacto, cupé, berlina, SUV, limusina) → peso, recorrido de suspensión y altura del centro de gravedad.
+//  · Carrocería (compacto, cupé, berlina, SUV, limusina, todoterreno, buggy, monster truck, camión, o el tipo de moto) → peso, recorrido de suspensión y altura del centro de gravedad.
 //  · Dibujo del neumático → agarre: «racing» agarra más en asfalto y menos en tierra; «all-terrain», al revés.
 //  · Potencia, tracción (delantera, total o trasera), frenos y dirección, al azar dentro de márgenes creíbles.
 import * as THREE from 'three';
@@ -27,7 +27,10 @@ function azar(semilla) {
   };
 }
 
-export function semillaNueva() { return 1 + Math.floor(Math.random() * 999998); }
+// Las semillas de 1 a 999 999 son de coches; de 1 000 000 en adelante, de motos
+export const SEMILLA_MOTO = 1000000;
+export function semillaNueva(moto) { return (moto ? SEMILLA_MOTO : 0) + 1 + Math.floor(Math.random() * 999998); }
+export const esSemillaMoto = semilla => semilla >= SEMILLA_MOTO;
 
 // Por carrocería: [masa mín, masa máx], recorrido de suspensión, alturaCdg y nombre corto
 const CARROCERIAS = {
@@ -35,7 +38,17 @@ const CARROCERIAS = {
   coupe:     { masa: [1120, 1380], recorrido: [0.12, 0.17], cdg: 0.42, nombre: 'Cupé' },
   sedan:     { masa: [1320, 1580], recorrido: [0.15, 0.2], cdg: 0.5, nombre: 'Berlina' },
   suv:       { masa: [1500, 1820], recorrido: [0.21, 0.27], cdg: 0.66, nombre: 'Todoterreno' },
-  limousine: { masa: [1700, 2000], recorrido: [0.15, 0.2], cdg: 0.54, nombre: 'Limusina' }
+  limousine: { masa: [1700, 2000], recorrido: [0.15, 0.2], cdg: 0.54, nombre: 'Limusina' },
+  offroad:   { masa: [1900, 2250], recorrido: [0.25, 0.3], cdg: 0.74, nombre: 'Todoterreno 4x4', tope: 0.18, amortiguacion: 0.32, reparto: 0.5 },
+  buggy:     { masa: [820, 1000], recorrido: [0.3, 0.38], cdg: 0.55, nombre: 'Buggy', tope: 0.2, amortiguacion: 0.3, potencia: [150, 240] },
+  monster:   { masa: [3800, 4600], recorrido: [0.38, 0.45], cdg: 1.25, nombre: 'Monster truck', tope: 0.25, amortiguacion: 0.3, potencia: [380, 560], reparto: 0.5 },
+  truck:     { masa: [6800, 8200], recorrido: [0.14, 0.18], cdg: 1.1, nombre: 'Camión', potencia: [300, 400], reparto: 0, aire: 3, frenada: [0.72, 0.86], giroMax: [0.44, 0.52] },
+  // Motos: el peso es el de la moto con su piloto; siempre tracción trasera
+  moto_rally:   { masa: [215, 245], recorrido: [0.26, 0.32], cdg: 0.7, nombre: 'Moto de rally', potencia: [40, 55], moto: true },
+  moto_adv:     { masa: [310, 350], recorrido: [0.2, 0.24], cdg: 0.68, nombre: 'Moto trail', potencia: [85, 110], moto: true },
+  moto_sport:   { masa: [265, 290], recorrido: [0.12, 0.14], cdg: 0.6, nombre: 'Superbike', potencia: [135, 160], moto: true },
+  moto_naked:   { masa: [270, 300], recorrido: [0.13, 0.15], cdg: 0.62, nombre: 'Naked', potencia: [100, 125], moto: true },
+  moto_cruiser: { masa: [360, 410], recorrido: [0.1, 0.12], cdg: 0.58, nombre: 'Cruiser', potencia: [60, 80], moto: true }
 };
 // Por dibujo del neumático: agarre en firme y en suelto
 const NEUMATICOS = {
@@ -165,7 +178,7 @@ function copiar(o) {
 // (más la primera vez, que hay que abrir el creador).
 export async function generarCoche(semilla) {
   const api = await abrirCreador();
-  const r = await api.coche({ semilla });
+  const r = await api.coche({ semilla, clase: esSemillaMoto(semilla) ? 'moto' : 'coche' });
   geometrias.clear(); materiales.clear(); // (las texturas del creador se reutilizan de un coche a otro)
   const grupo = copiar(r.objeto);
   grupo.name = 'CocheGenerado';
@@ -178,23 +191,31 @@ function estadisticas(semilla, config) {
   const entre = (a, b) => a + (b - a) * r();
   const car = CARROCERIAS[config.model] || CARROCERIAS.sedan;
   const neu = NEUMATICOS[config.tire.treadStyle] || NEUMATICOS.sport;
-  const tr = TRACCIONES[Math.floor(r() * TRACCIONES.length)];
+  let tr = TRACCIONES[Math.floor(r() * TRACCIONES.length)];
+  if (car.moto || car.reparto === 0) tr = TRACCIONES[3];
+  else if (car.reparto === 0.5) tr = TRACCIONES[2];
+  const rango = (v, a, b) => Array.isArray(v) ? entre(v[0], v[1]) : entre(a, b);
   // ruedas grandes: algo más de peso y de recorrido
   const ruedas = config.wheelRadius || 1;
   const datos = {
     masa: Math.round(entre(car.masa[0], car.masa[1]) * (0.94 + ruedas * 0.06) / 10) * 10,
-    potencia: Math.round(entre(140, 330)),
+    potencia: Math.round(rango(car.potencia, 140, 330)),
     reparto: tr.reparto,
     recorrido: +(entre(car.recorrido[0], car.recorrido[1]) * (0.9 + ruedas * 0.1)).toFixed(3),
     amortiguacion: +entre(0.3, 0.44).toFixed(2),
     alturaCdg: +(car.cdg * entre(0.92, 1.08)).toFixed(2),
-    frenada: +entre(0.92, 1.16).toFixed(2),
-    giroMax: +entre(0.52, 0.66).toFixed(2),
+    frenada: +rango(car.frenada, 0.92, 1.16).toFixed(2),
+    giroMax: +rango(car.giroMax, 0.52, 0.66).toFixed(2),
     agarreFirme: +(neu.firme * entre(0.96, 1.04)).toFixed(3),
     agarreSuelto: +(neu.suelto * entre(0.96, 1.04)).toFixed(3)
   };
+  if (car.tope) datos.tope = car.tope;
+  if (car.amortiguacion) datos.amortiguacion = car.amortiguacion;
+  if (car.aire) datos.aire = car.aire;
+  if (config.model === 'truck') datos.repartoFreno = 0.74;
+  if (car.moto) Object.assign(datos, { moto: true, aire: 0.35, repartoFreno: 0.72, giroMax: +entre(0.42, 0.52).toFixed(2) });
   const nombre = `${NOMBRES[Math.floor(r() * NOMBRES.length)]} ${car.nombre} ${100 + (semilla % 900)}`;
-  return { nombre, datos, tipo: car.nombre, neumaticos: neu.nombre, traccion: tr.nombre, color: config.paint.color, barras: barras(datos) };
+  return { nombre, datos, tipo: car.nombre, neumaticos: neu.nombre, traccion: tr.nombre, color: config.paint.color, barras: barras(datos), moto: !!car.moto };
 }
 
 // Valores de 0 a 10 para pintar las barras del menú (también para los coches fijos, con lo que no traen de PARAMS_BASE)
@@ -203,13 +224,13 @@ export function barras(datos) {
   const a10 = (v, min, max) => Math.max(0, Math.min(10, Math.round((v - min) / (max - min) * 10 * 10) / 10));
   const kgPorCv = d.masa / (d.potencia * 1.36);
   return [
-    { nombre: 'Potencia', valor: a10(d.potencia, 120, 340), texto: Math.round(d.potencia * 1.36) + ' CV' },
-    { nombre: 'Aceleración', valor: a10(-kgPorCv, -12, -2.5), texto: kgPorCv.toFixed(1) + ' kg/CV' },
+    { nombre: 'Potencia', valor: d.moto ? a10(d.potencia, 30, 165) : a10(d.potencia, 120, 340), texto: Math.round(d.potencia * 1.36) + ' CV' },
+    { nombre: 'Aceleración', valor: d.moto ? a10(-kgPorCv, -4.5, -1.2) : a10(-kgPorCv, -12, -2.5), texto: kgPorCv.toFixed(1) + ' kg/CV' },
     { nombre: 'Agarre en asfalto', valor: a10(d.agarreFirme, 0.86, 1.14), texto: '×' + d.agarreFirme.toFixed(2) },
     { nombre: 'Agarre en tierra', valor: a10(d.agarreSuelto, 0.84, 1.18), texto: '×' + d.agarreSuelto.toFixed(2) },
     { nombre: 'Suspensión', valor: a10(d.recorrido, 0.1, 0.3), texto: Math.round(d.recorrido * 100) + ' cm' },
     { nombre: 'Frenos', valor: a10(d.frenada, 0.88, 1.18), texto: d.frenada.toFixed(2) + ' g' },
-    { nombre: 'Peso', valor: a10(d.masa, 900, 2100), texto: d.masa + ' kg' }
+    { nombre: 'Peso', valor: d.moto ? a10(d.masa, 180, 420) : a10(d.masa, 900, 2100), texto: d.masa + ' kg' }
   ];
 }
 
@@ -236,7 +257,7 @@ export function fotoCoche(grupo, ancho = 360, alto = 200) {
   scene.add(grupo);
   const caja = new THREE.Box3().setFromObject(grupo);
   const c = caja.getCenter(new THREE.Vector3()), tam = caja.getSize(new THREE.Vector3());
-  const d = Math.max(tam.z, tam.x * 1.6) * 1.75;
+  const d = Math.max(tam.z, tam.x * 1.6, tam.y * 1.5) * 1.75;
   camara.position.set(c.x + d * 0.72, c.y + d * 0.32, c.z + d * 0.62);
   camara.lookAt(c.x, c.y - tam.y * 0.08, c.z);
   renderer.render(scene, camara);

@@ -83,7 +83,7 @@ export function ponerPegatinas(modelo, opciones) {
   obj.updateMatrixWorld(true);
   const chapa = [], vidrios = [];
   cuerpo.traverse(o => {
-    if (!o.isMesh || !o.visible || o.userData.pegatina || !o.geometry.attributes.normal || esInterior(o)) return;
+    if (!o.isMesh || !o.visible || o.userData.pegatina || !o.geometry.attributes.normal || esInterior(o) || /^Piloto/.test(o.name)) return;
     (esVidrio(o) ? vidrios : chapa).push(o);
   });
   const M = modelo.medidas, grupo = new THREE.Group(); grupo.name = 'Pegatinas';
@@ -119,6 +119,20 @@ export function ponerPegatinas(modelo, opciones) {
 
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const mitadZ = (M.ejeDel + M.ejeTras) / 2, frente = M.zCentro + M.largo / 2, cola = M.zCentro - M.largo / 2, lejos = M.ancho + 2;
+  if (M.moto) { // moto: el dorsal en la placa de delante y a los lados del colín
+    const mt = modelo.moto, yF = mt && mt.capo ? mt.capo.y - 0.3 : M.alto * 0.6;
+    pegar(V(0, yF, frente + 2), V(0, 0, -1), 0.2, 0.2, texCirculo(dorsal, color), chapa);
+    for (const s of [1, -1]) {
+      for (const [y, z] of [[M.alto * 0.52, M.ejeTras + M.batalla * 0.2], [M.alto * 0.48, M.ejeTras + M.batalla * 0.3], [M.alto * 0.44, M.ejeTras + M.batalla * 0.12]])
+        if (pegar(V(s * lejos, y, z), V(-s, 0, 0), 0.17, 0.17, texCirculo(dorsal, color), chapa)) break;
+      pegar(V(s * lejos, M.alto * 0.5, M.ejeTras + M.batalla * 0.62), V(-s, 0, 0), 0.3, 0.066, texPatrocinador(...PATROCINADORES[s > 0 ? 0 : 1]), chapa);
+    }
+    cuerpo.add(grupo);
+    obj.position.copy(guardado.p); obj.quaternion.copy(guardado.q); cuerpo.position.copy(guardado.cp); cuerpo.quaternion.copy(guardado.cq);
+    obj.updateMatrixWorld(true);
+    modelo.pegatinas = grupo;
+    return puestas;
+  }
   const yPuerta = Math.max(M.radio * 1.6, M.alto * 0.44);
   const alto = Math.min(0.46, M.alto * 0.3), ancho = alto * 1.28;
   // ¿hay chapa en (y, z) de ese lado, casi a la misma distancia que en el centro de la placa?

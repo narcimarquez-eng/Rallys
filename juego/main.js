@@ -14,7 +14,7 @@ import { Camaras } from './camaras.js';
 import { Controles } from './controles.js';
 import { Sonido } from './sonido.js';
 import { Particulas } from './particulas.js';
-import { generarCoche, abrirCreador, fotoCoche, semillaNueva, barras } from './generador-coche.js';
+import { generarCoche, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
 import { Rival, ESTADO, FASE, COLORES, ordenar } from './rivales.js';
 import { ponerPegatinas } from './pegatinas.js';
@@ -101,30 +101,35 @@ async function cargarIndices() {
 const MAX_GENERADOS = 8;
 let generando = null; // texto mientras se genera un coche
 function entradaGenerado(semilla, f, foto) {
-  if (!f) return { id: 'gen:' + semilla, semilla, nombre: 'Coche ' + semilla, desc: 'Generando…', icono: '🎲', datos: null, ficha: null, foto: '' };
-  return { id: 'gen:' + semilla, semilla, nombre: f.nombre, desc: `${f.tipo} · tracción ${f.traccion.toLowerCase()} · neumáticos ${f.neumaticos.toLowerCase()}`,
-    icono: '🎲', datos: f.datos, ficha: f, foto: foto || '' };
+  const moto = esSemillaMoto(semilla);
+  if (!f) return { id: 'gen:' + semilla, semilla, nombre: (moto ? 'Moto ' : 'Coche ') + semilla, desc: 'Generando…', icono: moto ? '🏍' : '🎲', datos: null, ficha: null, foto: '' };
+  return { id: 'gen:' + semilla, semilla, nombre: f.nombre, desc: descGenerado(f),
+    icono: moto ? '🏍' : '🎲', datos: f.datos, ficha: f, foto: foto || '' };
+}
+function descGenerado(f) {
+  return f.moto ? `${f.tipo} · neumáticos ${f.neumaticos.toLowerCase()}` : `${f.tipo} · tracción ${f.traccion.toLowerCase()} · neumáticos ${f.neumaticos.toLowerCase()}`;
 }
 // Genera el coche de esa semilla con el creador; se queda su grupo 3D para la carrera
 async function construirGenerado(semilla) {
   const g = await generarCoche(semilla);
-  const ficha = { nombre: g.nombre, datos: g.datos, tipo: g.tipo, neumaticos: g.neumaticos, traccion: g.traccion, color: g.color, barras: g.barras };
+  const ficha = { nombre: g.nombre, datos: g.datos, tipo: g.tipo, neumaticos: g.neumaticos, traccion: g.traccion, color: g.color, barras: g.barras, moto: g.moto };
   let foto = '';
   try { foto = fotoCoche(g.grupo); } catch (e) { console.warn('Foto del coche', e); }
   return Object.assign(entradaGenerado(semilla, ficha, foto), { grupo: g.grupo });
 }
-async function nuevoGenerado(semilla) {
+async function nuevoGenerado(semilla, moto) {
   if (generando) return;
-  generando = '⏳ Generando un coche con el creador de Hacer coches…';
+  if (typeof semilla === 'number') moto = esSemillaMoto(semilla);
+  generando = `⏳ Generando ${moto ? 'una moto' : 'un coche'} con el creador de Hacer coches…`;
   pintarFicha();
   const t = setTimeout(() => { if (generando) { generando = '⏳ Abriendo el creador de coches (la primera vez tarda un poco)…'; pintarFicha(); } }, 1500);
   try {
-    const c = await construirGenerado(typeof semilla === 'number' ? semilla : semillaNueva());
+    const c = await construirGenerado(typeof semilla === 'number' ? semilla : semillaNueva(moto));
     // el nuevo sustituye a los generados que no se han «guardado en el garaje»
     indiceCoches = indiceCoches.filter(x => !x.semilla || x.guardado);
     indiceCoches.push(c); elegidoCoche = c; prefs.coche = c.id; guardarPrefs();
   } catch (e) {
-    console.error(e); aviso('No se pudo generar el coche: ' + e.message);
+    console.error(e); aviso(`No se pudo generar ${moto ? 'la moto' : 'el coche'}: ` + e.message);
   } finally {
     clearTimeout(t); generando = null; pintarMenu();
   }
@@ -146,7 +151,7 @@ function quitarGenerado(c) {
 }
 function pintarFicha() {
   const d = $('ficha-coche'), c = elegidoCoche;
-  $('btn-generar-coche').disabled = !!generando;
+  $('btn-generar-coche').disabled = $('btn-generar-moto').disabled = !!generando;
   if (generando) { d.hidden = false; d.innerHTML = `<p class="generando">${generando}</p>`; return; }
   if (!c) { d.hidden = true; d.innerHTML = ''; return; }
   d.hidden = false;
@@ -157,14 +162,14 @@ function pintarFicha() {
   }
   const f = c.ficha;
   d.innerHTML = `<div class="ficha-cabeza">${c.foto ? `<img src="${c.foto}" alt="">` : ''}<div><b>${esc_(c.nombre)}</b>
-      <small>${esc_(f.tipo)} · tracción ${esc_(f.traccion.toLowerCase())} · neumáticos ${esc_(f.neumaticos.toLowerCase())}</small>
+      <small>${esc_(descGenerado(f))}</small>
       <small class="semilla">Semilla ${c.semilla}</small></div></div>
     <ul class="barras">${f.barras.map(b => `<li><span>${b.nombre}</span><i><s style="width:${b.valor * 10}%"></s></i><em>${b.texto}</em></li>`).join('')}</ul>
     <div class="fila-botones">
-      <button data-f="otro">🎲 Generar otro</button>
+      <button data-f="otro">${f.moto ? '🏍 Generar otra' : '🎲 Generar otro'}</button>
       ${c.guardado ? '<button data-f="quitar">🗑 Quitar del garaje</button>' : '<button data-f="guardar">⭐ Guardar en el garaje</button>'}
     </div>`;
-  d.querySelector('[data-f="otro"]').onclick = () => nuevoGenerado();
+  d.querySelector('[data-f="otro"]').onclick = () => nuevoGenerado(undefined, !!f.moto);
   const g = d.querySelector('[data-f="guardar"]'); if (g) g.onclick = () => guardarGenerado(c);
   const q = d.querySelector('[data-f="quitar"]'); if (q) q.onclick = () => quitarGenerado(c);
 }
@@ -233,7 +238,8 @@ $('btn-url-esc').onclick = () => {
   indiceEsc.push(s); elegidoEsc = s; pintarMenu();
 };
 $('btn-abrir-coche').onclick = () => $('fichero-coche').click();
-$('btn-generar-coche').onclick = () => nuevoGenerado();
+$('btn-generar-coche').onclick = () => nuevoGenerado(undefined, false);
+$('btn-generar-moto').onclick = () => nuevoGenerado(undefined, true);
 $('fichero-coche').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   const c = { id: 'archivo:' + f.name, nombre: f.name.replace(/\.glb$/i, ''), desc: 'Archivo .glb', icono: '📦', bytes: await f.arrayBuffer() };

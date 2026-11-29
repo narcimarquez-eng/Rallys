@@ -40,6 +40,7 @@ else
 fi
 [ -f "$ORIGEN/$PAGINA" ] || { echo "No encuentro «$PAGINA» en $ORIGEN"; exit 1; }
 grep -q '^(function animate(){' "$ORIGEN/$PAGINA" || { echo "El creador ha cambiado: no encuentro su bucle «animate»"; exit 1; }
+for f in 'const MOTO_SPEC' 'function randomize' 'const FIVE_CARS' 'function presetConfig'; do grep -q "^$f" "$ORIGEN/$PAGINA" || { echo "El creador ha cambiado: no encuentro «$f»"; exit 1; }; done
 
 rm -rf "$DESTINO"
 mkdir -p "$DESTINO/vendor"
@@ -66,7 +67,30 @@ puente = r'''
   };
   // Dibujo de neumático según la carrocería (el creador no lo sortea): da el agarre del coche en el juego
   const NEUMATICOS = { suv: ['all-terrain', 'all-terrain', 'sport'], coupe: ['racing', 'racing', 'sport'],
-    compact: ['sport', 'racing', 'all-terrain'], sedan: ['sport', 'sport', 'racing', 'all-terrain'], limousine: ['sport'] };
+    compact: ['sport', 'racing', 'all-terrain'], sedan: ['sport', 'sport', 'racing', 'all-terrain'], limousine: ['sport'],
+    offroad: ['all-terrain'], buggy: ['all-terrain'], monster: ['all-terrain'], truck: ['sport', 'all-terrain'],
+    moto_rally: ['all-terrain'], moto_adv: ['all-terrain', 'sport'], moto_sport: ['racing', 'sport'], moto_naked: ['sport', 'racing'],
+    moto_cruiser: ['sport'] };
+  const esMoto = modelo => !!(PRESETS[modelo] && PRESETS[modelo].isMoto);
+  // randomize() sortea entre Object.keys(PRESETS): para pedir solo coches o solo motos se quitan un momento los
+  // demás modelos (y se vuelven a poner en el mismo orden, para que la misma semilla dé siempre lo mismo)
+  function soloClase(clase, fn){
+    if (!clase) return fn();
+    const todos = Object.entries(PRESETS);
+    for (const [k] of todos) if (esMoto(k) !== (clase === 'moto')) delete PRESETS[k];
+    try { return fn(); }
+    finally { for (const [k] of todos) delete PRESETS[k]; for (const [k, v] of todos) PRESETS[k] = v; }
+  }
+  // Las motos del creador salen apoyadas en la pata de cabra (inclinadas y con el manillar girado): en el juego van
+  // derechas (el juego las inclina en las curvas) y sin la pata
+  function construir(){
+    const moto = esMoto(CONFIG.model);
+    const spec = moto && MOTO_SPEC[PRESETS[CONFIG.model].motoType || 'sport'];
+    const antes = spec && { lean: spec.lean, steer: spec.steer };
+    if (spec) { spec.lean = 0; spec.steer = 0; }
+    try { buildCar(); } finally { if (spec) Object.assign(spec, antes); }
+    if (moto) car.traverse(o => { if (/^SideStand/.test(o.name)) o.visible = false; });
+  }
   async function exportar(ligero){
     const ocultos = [];
     car.traverse(o => { if (o.userData.editorOnly && o.visible){ ocultos.push(o); o.visible = false; } });
@@ -78,8 +102,9 @@ puente = r'''
     } finally { for (const o of ocultos) o.visible = true; }
   }
   window.__rallys = {
-    presets: Object.fromEntries(Object.entries(FIVE_CARS).map(([k, p]) => [k, { nombre: p.name, modelo: p.model }])),
-    async coche({ semilla, preset, glb, ligero }){
+    presets: Object.fromEntries(Object.entries(FIVE_CARS).map(([k, p]) => [k, { nombre: p.name, modelo: p.model, moto: esMoto(p.model) }])),
+    // clase: 'coche' o 'moto' para que el aleatorio saque solo eso (sin clase, cualquiera de los vehículos)
+    async coche({ semilla, preset, glb, ligero, clase }){
       if (showroomMode) toggleShowroom();
       if (preset){
         Object.assign(CONFIG, presetConfig(preset));
@@ -89,14 +114,14 @@ puente = r'''
         const original = Math.random;
         Math.random = azar(semilla);
         try {
-          randomize();
+          soloClase(clase, randomize);
           const lista = NEUMATICOS[CONFIG.model] || ['sport'];
           CONFIG.tire.treadStyle = lista[Math.floor(Math.random() * lista.length)];
         } finally { Math.random = original; }
       }
       updateMaterials();
       const t0 = performance.now();
-      buildCar();
+      construir();
       dirty = false;
       const t1 = performance.now();
       const config = JSON.parse(JSON.stringify(CONFIG));

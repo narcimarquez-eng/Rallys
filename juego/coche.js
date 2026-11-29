@@ -7,6 +7,8 @@
 //  · Agarre según la superficie de cada rueda (asfalto > grava > tierra > barro > hierba; agua en el vado).
 //  · Motor con curva de par, cambio automático de 6 marchas y marcha atrás, tracción total.
 //  · Gravedad a lo largo de la pendiente, rodadura, aire y arrastre del agua.
+//  · Motos (medidas.moto): la misma física con una vía pequeña de mentira, pero sin balanceo hacia fuera: la moto se
+//    inclina hacia dentro de la curva lo que pide la fuerza centrífuga (this.bal es esa inclinación).
 // No depende de three.js: el dibujo lee el estado (posición, giros, ruedas) en cada fotograma.
 import { SUPERFICIES, bache } from './pista.js';
 
@@ -62,13 +64,15 @@ export class Coche {
     this.pista = pista;
     this.p = Object.assign({}, PARAMS_BASE, datos || {});
     const m = this.m = medidas;
+    this.moto = !!m.moto;
     this.p.grupo = this.p.grupo * m.radio / 0.33; // misma velocidad por marcha con cualquier rueda
     // Centro de gravedad entre los ejes (algo hacia delante: motor delantero)
     this.cdgZ = m.ejeTras + (m.ejeDel - m.ejeTras) * 0.52;
     this.a = m.ejeDel - this.cdgZ; this.b = this.cdgZ - m.ejeTras;
     const masa = this.p.masa;
-    this.Iz = masa * (m.largo * m.largo + m.ancho * m.ancho) / 12 * 1.1;
-    this.Ip = masa * (m.batalla * m.batalla) / 12 * 1.6;  // cabeceo
+    // (la moto, corta y ligera, giraría nerviosísima: se le da la inercia de giro relativa de un coche)
+    this.Iz = masa * (m.largo * m.largo + m.ancho * m.ancho) / 12 * (this.moto ? 3.6 : 1.1);
+    this.Ip = masa * (m.batalla * m.batalla) / 12 * (this.moto ? 3 : 1.6);  // cabeceo
     this.Ir = masa * (m.via * m.via) / 12 * 2.2;          // balanceo
     this.k = masa * G / 4 / this.p.recorrido;             // muelle: en reposo la rueda queda donde la dibuja el modelo
     this.c = 2 * this.p.amortiguacion * Math.sqrt(this.k * masa / 4);
@@ -99,8 +103,8 @@ export class Coche {
     // y = 0 del .glb, queda en el suelo con la suspensión en reposo)
     const h = this.ruedas.map(w => { const pt = this.aMundo(w.lx, w.lz); return this.pista.consultar(pt.x, pt.z).y; });
     this.cab = ((h[0] + h[1]) - (h[2] + h[3])) / 2 / this.m.batalla;
-    this.bal = ((h[0] + h[2]) - (h[1] + h[3])) / 2 / this.m.via;
-    this.y = h.reduce((a, b) => a + b, 0) / 4 - this.ruedas.reduce((a, w) => a + w.lz * this.cab + w.lx * this.bal, 0) / 4;
+    this.bal = this.moto ? 0 : ((h[0] + h[2]) - (h[1] + h[3])) / 2 / this.m.via;
+    this.y = h.reduce((a, b) => a + b, 0) / 4 - this.ruedas.reduce((a, w) => a + w.lz * this.cab + w.lx * (this.moto ? 0 : this.bal), 0) / 4;
     for (const w of this.ruedas) { w.comp = w.compAnt = this.p.recorrido; w.vueltas = 0; w.omega = 0; }
     this.ahogado = 0;
     this.impactos = [];
@@ -125,7 +129,9 @@ export class Coche {
     const v = Math.hypot(this.vx, this.vz);
     this.velocidad = v;
 
-    const A = AYUDAS[p.ayudas] || AYUDAS.medias;
+    let A = AYUDAS[p.ayudas] || AYUDAS.medias;
+    // en moto, el piloto equilibra: nunca se cruza como un coche (aunque sin ayudas deja derrapar algo más)
+    if (this.moto) A = Object.assign({}, A, { esc: Math.max(A.esc, 0.9), derrape: Math.min(A.derrape, 0.3) });
     // --- Dirección: menos giro cuanto más rápido, con velocidad de giro limitada (como un volante) ---
     // la rapidez va en proporción al giro máximo: a 100 km/h se tarda lo mismo en llegar a tope que parado (si no,
     // en recta, un toque de tecla cruzaba las ruedas de golpe y el coche se iba)
@@ -138,6 +144,7 @@ export class Coche {
     let fzDel = 0, fzTras = 0, contactos = 0, fy = 0, tCab = 0, tBal = 0;
     let agarreDel = 0, agarreTras = 0, nDel = 0, nTras = 0, rodadura = 0, aguaMax = 0;
     const alturas = [];
+    const balS = this.moto ? 0 : this.bal; // (la inclinación de la moto no mueve sus ruedas)
     for (const w of this.ruedas) {
       const pt = this.aMundo(w.lx, w.lz);
       const q = this.pista.consultar(pt.x, pt.z);
@@ -146,7 +153,7 @@ export class Coche {
       alturas.push(suelo);
       w.consulta = q; w.sup = q.tipo; w.agua = q.agua; w.x = pt.x; w.z = pt.z;
       // anclaje de la rueda en la carrocería (altura del centro de la rueda en la posición del modelo)
-      const ancla = this.y + m.radio + w.lz * this.cab + w.lx * this.bal;
+      const ancla = this.y + m.radio + w.lz * this.cab + w.lx * balS;
       // la rueda cuelga hasta «recorrido» por debajo del anclaje; el suelo la empuja hacia arriba
       const centro = Math.max(ancla - p.recorrido, suelo + m.radio);
       w.comp = centro - (ancla - p.recorrido); // 0 = colgando, recorrido = reposo
@@ -232,7 +239,7 @@ export class Coche {
       const beta = Math.atan2(vT, Math.abs(vL));
       const sobra = beta - Math.max(-A.derrape, Math.min(A.derrape, beta));
       tzEsc = (-exceso * 9 + sobra * 7) * this.Iz * A.esc;
-      const tope = mu * masa * G * m.via * 0.6;
+      const tope = mu * masa * G * (this.moto ? m.batalla : m.via) * 0.6; // (la vía de la moto es de mentira)
       tzEsc = Math.max(-tope, Math.min(tope, tzEsc));
       if (exceso || sobra) fMotor *= Math.max(0.2, 1 - A.esc * (Math.abs(exceso) * 2.5 + Math.abs(sobra) * 3));
     }
@@ -314,9 +321,15 @@ export class Coche {
     this.vcab += tCab / this.Ip * dt; this.vbal += tBal / this.Ir * dt;
     if (!this.enSuelo) { this.vcab *= Math.exp(-dt * 0.8); this.vbal *= Math.exp(-dt * 0.8); }
     this.cab += this.vcab * dt; this.bal += this.vbal * dt;
+    if (this.moto) {
+      // inclinación en la curva: la que equilibra la fuerza centrífuga (velocidad × giro), con un poco de retardo
+      const obj = this.enSuelo ? -Math.atan(vL * this.r / G) : this.bal;
+      this.vbal = 0;
+      this.bal = Math.max(-0.95, Math.min(0.95, this.bal + (Math.max(-0.95, Math.min(0.95, obj)) - this.bal) * Math.min(1, dt * 7)));
+    }
     const lim = 0.7;
     if (Math.abs(this.cab) > lim) { this.cab = Math.sign(this.cab) * lim; this.vcab = 0; }
-    if (Math.abs(this.bal) > lim) { this.bal = Math.sign(this.bal) * lim; this.vbal = 0; }
+    if (!this.moto && Math.abs(this.bal) > lim) { this.bal = Math.sign(this.bal) * lim; this.vbal = 0; }
     // la carrocería nunca por debajo del suelo (si la suspensión no ha bastado)
     const sueloCentro = Math.max(...alturas);
     if (this.y < sueloCentro - m.radio * 0.6) { this.y = sueloCentro - m.radio * 0.6; if (this.vy < 0) this.vy = 0; }
