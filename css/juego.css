@@ -79,6 +79,8 @@ label.fila { display: flex; justify-content: space-between; align-items: center;
 #h-rpm { margin-top: 6px; height: 6px; background: rgba(255, 255, 255, 0.15); border-radius: 3px; overflow: hidden; }
 #h-rpm i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--verde), var(--acento) 70%, var(--rojo)); }
 #h-superficie { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(16px, env(safe-area-inset-bottom)); background: rgba(0, 0, 0, 0.38); border-radius: 10px; padding: 6px 10px; font-size: 0.9rem; }
+#h-luces { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: max(56px, calc(env(safe-area-inset-bottom) + 40px)); background: rgba(0, 0, 0, 0.38); border-radius: 10px; padding: 4px 9px; font-size: 0.85rem; }
+body.tactil #h-luces { bottom: 152px; }
 #botones-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: auto; }
 #botones-hud button { background: rgba(0, 0, 0, 0.4); width: 46px; height: 42px; padding: 0; font-size: 1.2rem; }
 

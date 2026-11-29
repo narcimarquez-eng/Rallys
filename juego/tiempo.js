@@ -30,10 +30,12 @@ export class Tiempo {
     this.n = n; this.caja = { x: 46, y: 26, z: 46 };
     this.gotas = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) this.gotas.set([(Math.random() - 0.5) * this.caja.x, Math.random() * this.caja.y, (Math.random() - 0.5) * this.caja.z], k * 3);
-    this.pos = new Float32Array(n * 6);
+    this.pos = new Float32Array(n * 6); this.col = new Float32Array(n * 6);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    this.lineas = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xb4c2d0, transparent: true, opacity: 0.32 + 0.18 * this.lluvia, depthWrite: false, fog: true }));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    // cada gota con su color: el del cielo, o muy clara dentro del haz de los faros (las gotas brillan en la luz)
+    this.lineas = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32 + 0.18 * this.lluvia, depthWrite: false, fog: true, blending: THREE.AdditiveBlending }));
     this.lineas.frustumCulled = false; this.lineas.renderOrder = 4; this.lineas.name = 'Lluvia';
     scene.add(this.lineas); this.objetos.push(this.lineas);
     this.velocidad = 11 + 4 * this.lluvia;  // m/s de caída
@@ -86,12 +88,15 @@ export class Tiempo {
     this.scene.add(grupo); this.objetos.push(grupo);
   }
 
-  // dt; camara: para centrar las gotas
-  actualizar(dt, camara) {
+  // dt; camara: para centrar las gotas; haces: los de los faros (luces.js, haces()), para que brillen las gotas
+  actualizar(dt, camara, haces) {
     if (!this.lluvia) return;
     const c = this.centro.copy(camara.position);
     const { x: X, y: Y, z: Z } = this.caja, n = this.n, vy = this.velocidad, wx = this.viento.x, wz = this.viento.z;
     const largo = 0.06; // s de estela de cada gota
+    const dia = this.escena && this.escena._dia != null ? this.escena._dia : 1;
+    const base = 0.25 + 0.55 * dia; // de noche, las gotas casi no se ven… salvo en los faros
+    haces = haces || [];
     for (let k = 0; k < n; k++) {
       const j = k * 3;
       let x = this.gotas[j] + wx * dt, y = this.gotas[j + 1] - vy * dt, z = this.gotas[j + 2] + wz * dt;
@@ -102,8 +107,18 @@ export class Tiempo {
       const i = k * 6;
       this.pos[i] = gx; this.pos[i + 1] = gy; this.pos[i + 2] = gz;
       this.pos[i + 3] = gx - wx * largo; this.pos[i + 4] = gy + vy * largo; this.pos[i + 5] = gz - wz * largo;
+      let luz = base;
+      for (const h of haces) {
+        const dx = gx - h.pos.x, dy = gy - h.pos.y, dz = gz - h.pos.z, d = Math.hypot(dx, dy, dz);
+        if (d > h.alcance || d < 0.3) continue;
+        const c = (dx * h.dir.x + dy * h.dir.y + dz * h.dir.z) / d;
+        if (c > h.cos) luz += 2.2 * (1 - d / h.alcance) * Math.min(1, (c - h.cos) / (1 - h.cos) * 3);
+      }
+      luz = Math.min(2.4, luz);
+      this.col[i] = this.col[i + 3] = 0.7 * luz; this.col[i + 1] = this.col[i + 4] = 0.76 * luz; this.col[i + 2] = this.col[i + 5] = 0.82 * luz;
     }
     this.lineas.geometry.attributes.position.needsUpdate = true;
+    this.lineas.geometry.attributes.color.needsUpdate = true;
     // Relámpagos y truenos
     if (this.tormenta && this.base) {
       this.proximoRayo -= dt;

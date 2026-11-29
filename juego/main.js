@@ -16,6 +16,7 @@ import { Sonido } from './sonido.js';
 import { Particulas } from './particulas.js';
 import { Marcas, anchoNeumatico } from './marcas.js';
 import { Tiempo, TIEMPOS } from './tiempo.js';
+import { LucesCoche, lucesAutomaticas, MODOS_LUCES } from './luces.js';
 import { generarCoche, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
 import { Rival, ESTADO, FASE, COLORES, ordenar } from './rivales.js';
@@ -232,6 +233,8 @@ for (const id of ['sel-ayudas', 'p-ayudas']) {
   };
 }
 $('sel-publico').onchange = e => { prefs.publico = e.target.checked; guardarPrefs(); };
+$('sel-barra').checked = !!prefs.barraFocos;
+$('sel-barra').onchange = e => { prefs.barraFocos = e.target.checked; guardarPrefs(); };
 $('btn-abrir-esc').onclick = () => $('fichero-esc').click();
 $('fichero-esc').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -380,6 +383,9 @@ function rehacerObstaculos() {
 }
 
 let entornoCoche = null, pegatinasCoche = '';
+// Luces (luces.js): las de tu coche y en qué modo van (apagadas, cortas, largas: L, LB o 💡)
+let lucesCoche = null, lucesModo = 'apagadas', barraCoche = null;
+const NOMBRE_LUCES = { apagadas: '💡 Luces apagadas', cortas: '💡 Cortas', largas: '💡 Largas' };
 // El modelo 3D de un coche del menú (fijo, cargado de un .glb, o generado con su semilla)
 async function modeloDe(c) {
   let fuente = c.bytes || (c.archivo && url(c.archivo));
@@ -401,7 +407,7 @@ function ponerReflejos(objeto) {
   });
 }
 async function prepararCoche() {
-  if (modelo && datosCoche === elegidoCoche && coche && coche.pista === pista) {
+  if (modelo && datosCoche === elegidoCoche && coche && coche.pista === pista && barraCoche === !!prefs.barraFocos) {
     if (pegatinasCoche !== prefs.dorsal + prefs.colorPegatinas) { // has cambiado de dorsal
       try { ponerPegatinas(modelo, { dorsal: prefs.dorsal, color: prefs.colorPegatinas }); } catch (e) { console.warn('Pegatinas', e); }
       pegatinasCoche = prefs.dorsal + prefs.colorPegatinas;
@@ -418,6 +424,7 @@ async function prepararCoche() {
   scene.add(modelo.objeto);
   coche = new Coche(pista, modelo.medidas, Object.assign({}, c.datos, { ayudas: prefs.ayudas }));
   coche.alCambiar = () => { };
+  lucesCoche = new LucesCoche(modelo, { sombras: prefs.calidad !== 'baja', barra: !!prefs.barraFocos }); barraCoche = !!prefs.barraFocos;
 }
 
 // Salida: el elemento «inicio» (mirando a su rotY); si no hay, el principio del primer camino
@@ -433,6 +440,10 @@ function nuevaCarrera() {
   const s = modoGrupo ? puestoParrilla() : puntoSalida();
   coche.reiniciar(s.x, s.z, s.rumbo);
   if (marcas) marcas.limpiar();
+  // las luces, encendidas si hace falta (al anochecer, de noche o con lluvia); luego, con L
+  lucesModo = lucesAutomaticas(escena._dia == null ? 1 : escena._dia, pista.lluvia);
+  if (lucesCoche) lucesCoche.actualizar({ modo: lucesModo });
+  $('h-luces').textContent = NOMBRE_LUCES[lucesModo]; $('h-luces').hidden = lucesModo === 'apagadas';
   crono = new Cronometro(esc, pista, prefs.vueltas, fuenteEsc.id);
   crono.coche = datosCoche.nombre;
   grabadora.reiniciar(); subida = null;
@@ -538,6 +549,7 @@ async function prepararFantasma() {
   try { m = await modeloDe(c); } catch (e) { m = await modeloDe(elegidoCoche); }
   const cf = new Coche(pista, m.medidas, c.datos || {});
   fantasma = new Fantasma(THREE, scene, f, m, cf, colocarCoche);
+  try { new LucesCoche(m, { focos: false }).actualizar({ modo: lucesAutomaticas(escena._dia == null ? 1 : escena._dia, pista.lluvia) }); } catch (e) { console.warn('Luces del fantasma', e); }
   rival = { piloto: info.piloto || f.datos.piloto || 'tú', tiempo: info.tiempo || f.duracion, parciales: f.datos.parciales || null };
 }
 // Una vuelta terminada: si es tu mejor en este circuito, se guarda con su fantasma y, con la clasificación online y
@@ -729,6 +741,10 @@ function bucle(ahora) {
     else if (pausado) continue;
     else if (a === 'camara') { const c = camaras.siguiente(); prefs.camara = c.id; guardarPrefs(); aviso('🎥 ' + c.nombre, 1200); }
     else if (a === 'reiniciar' && estado !== 'cuenta' && estado !== 'espera') volverAPista();
+    else if (a === 'luces') {
+      lucesModo = MODOS_LUCES[(MODOS_LUCES.indexOf(lucesModo) + 1) % MODOS_LUCES.length];
+      aviso(NOMBRE_LUCES[lucesModo], 1000); $('h-luces').textContent = NOMBRE_LUCES[lucesModo]; $('h-luces').hidden = lucesModo === 'apagadas';
+    }
     else if (a === 'sonido') { prefs.sonido = !prefs.sonido; sonido.setActivo(prefs.sonido); $('p-sonido').checked = prefs.sonido; aviso(prefs.sonido ? '🔊 Sonido' : '🔇 Sin sonido', 1000); }
   }
   if (pausado && !modoGrupo) { renderer.render(scene, camara); return; }
@@ -769,7 +785,12 @@ function bucle(ahora) {
   emitirParticulas(dt);
   particulas.actualizar(dt);
   if (marcas) marcas.actualizar(dt, coche, anchoNeumatico(coche.m), pista.lluvia);
-  if (tiempo) tiempo.actualizar(dt, camara);
+  if (lucesCoche) {
+    // luz de freno: frenando hacia delante (en marcha atrás, el pedal de freno es el que acelera)
+    const frenando = estado !== 'fin' && (coche.atras ? mandoLeido.gas > 0.1 : mandoLeido.freno > 0.1);
+    lucesCoche.actualizar({ modo: lucesModo, freno: frenando, atras: coche.atras });
+  }
+  if (tiempo) tiempo.actualizar(dt, camara, lucesCoche ? lucesCoche.haces() : null);
   sonido.actualizar({ rpm: coche.rpm, gas: coche.gasActual || 0, velocidad: coche.velocidad, superficie: supActual(), enSuelo: coche.enSuelo, derrape: Math.max(...coche.ruedas.map(w => w.deslizando)), agua: coche.agua });
   if (tMensaje > 0) { tMensaje -= dt; if (tMensaje <= 0) mensaje('', ''); }
   actualizarHUD(); dibujarMinimapa(dt);
@@ -1053,6 +1074,7 @@ function sincronizarRivales() {
         ponerReflejos(m.objeto);
         try { ponerPegatinas(m, { dorsal: p.dorsal || 1, color: p.colorPegatinas || colorDe(p.id) }); } catch (e) { console.warn('Pegatinas', e); }
         const r = new Rival(THREE, scene, { id: p.id, nombre: p.nombre || 'Piloto', color: colorDe(p.id), modelo: m, coche: new Coche(pista, m.medidas, c.datos || {}), colocar: colocarCoche });
+        try { new LucesCoche(m, { focos: false }).actualizar({ modo: lucesAutomaticas(escena._dia == null ? 1 : escena._dia, pista.lluvia) }); } catch (e) { console.warn('Luces de ' + p.nombre, e); }
         grupo.rivales.set(p.id, r);
       } catch (e) { console.warn(e); } finally { grupo.cargando.delete(p.id); }
     });
@@ -1219,6 +1241,7 @@ if (window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').
   if (params.get('vueltas')) prefs.vueltas = +params.get('vueltas');
   if (params.get('camara')) prefs.camara = params.get('camara');
   if (params.get('calidad')) prefs.calidad = params.get('calidad');
+  if (params.has('hora')) { prefs.hora = params.get('hora'); $('sel-hora').value = prefs.hora; }
   if (TIEMPOS[params.get('tiempo')]) { prefs.tiempo = params.get('tiempo'); $('sel-tiempo').value = prefs.tiempo; }
   pintarMenu();
   requestAnimationFrame(bucle);
@@ -1236,6 +1259,6 @@ window.__rallys = {
   async foto(archivo) { const m = await cargarCoche(url(archivo)); return fotoCoche(m.objeto, 480, 266); },
   get publico() { return publico; }, set camaraFija(v) { camaraFija = v; }, get modelo() { return modelo; },
   get sala() { return sala; }, get grupo() { return grupo; }, get modoGrupo() { return modoGrupo; }, entrarSala, salirSala, empezarGrupo,
-  get fantasma() { return fantasma; }, get marcas() { return marcas; }, get tiempo() { return tiempo; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
+  get fantasma() { return fantasma; }, get marcas() { return marcas; }, get luces() { return lucesCoche; }, set lucesModo(v) { lucesModo = v; }, get tiempo() { return tiempo; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
   avanzar, set autopiloto(v) { autopiloto = v; }, get autopiloto() { return autopiloto; }
 };

@@ -2,9 +2,9 @@
 // Todos acaban en el mismo «mando»: { gas 0–1, freno 0–1, giro −1…1 (+ derecha), manoFreno, analogico }
 // y en acciones sueltas: 'camara', 'pausa', 'reiniciar' (volver a la pista).
 //
-// Teclado: W/↑ acelerar · S/↓ frenar y marcha atrás · A D/← → girar · Espacio freno de mano · C cámara ·
+// Teclado: W/↑ acelerar · S/↓ frenar y marcha atrás · A D/← → girar · Espacio freno de mano · L luces · C cámara ·
 //          R volver a la pista · Esc/P pausa · M sonido · F pantalla completa
-// Mando:   RT acelerar · LT frenar · stick izquierdo (o cruceta) girar · A/B freno de mano · Y cámara ·
+// Mando:   RT acelerar · LT frenar · stick izquierdo (o cruceta) girar · A/B freno de mano · LB luces · Y cámara ·
 //          X volver a la pista · Start pausa
 // Táctil:  ◀ ▶ girar (a la izquierda) · pedales acelerar y frenar y freno de mano (a la derecha) · botones arriba
 export class Controles {
@@ -22,6 +22,7 @@ export class Controles {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(k)) e.preventDefault();
       if (!e.repeat) {
         if (k === 'KeyC') this.acciones.push('camara');
+        if (k === 'KeyL') this.acciones.push('luces');
         if (k === 'KeyR') this.acciones.push('reiniciar');
         if (k === 'Escape' || k === 'KeyP') this.acciones.push('pausa');
         if (k === 'KeyM') this.acciones.push('sonido');
@@ -78,6 +79,7 @@ export class Controles {
       const ant = this.padAnterior[pad.index] || [];
       const nuevo = i => pulsado(i) && !ant[i];
       if (nuevo(3)) this.acciones.push('camara');
+      if (nuevo(4)) this.acciones.push('luces');
       if (nuevo(2)) this.acciones.push('reiniciar');
       if (nuevo(9)) this.acciones.push('pausa');
       this.padAnterior[pad.index] = pad.buttons.map(x => x.pressed);

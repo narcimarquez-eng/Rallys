@@ -20,6 +20,7 @@ atrás; hay que pasar los **puntos de control en orden** y cruzar la **meta** en
 | Acelerar / frenar y marcha atrás | W ↑ / S ↓ | RT / LT | pedales ▲ ▼ (derecha) |
 | Girar | A D ← → | stick izquierdo o cruceta | ◀ ▶ (izquierda) |
 | Freno de mano | Espacio | A o B | ⏹ mano |
+| Luces (apagadas · cortas · largas) | L | LB | 💡 |
 | Cámara (persecución · capó · cabina) | C | Y | 🎥 |
 | Volver a la pista | R | X | ↺ |
 | Pausa · sonido | Esc / P · M | Start | ⏸ |
@@ -57,6 +58,21 @@ En el menú, **Tiempo**: ☀️ seco, 🌧 lluvia o ⛈ tormenta (también `?tie
 arena y la grava (más marcadas al derrapar), goma negra en el **asfalto** al derrapar, patinar o bloquear, una estela de
 **espuma** al cruzar el **agua** (vados y charcos) y, al salir, unos metros de **huellas mojadas**. Se van borrando
 poco a poco (la espuma en segundos; el barro, en un par de minutos). Las motos dejan una sola rodada por rueda.
+
+## Luces
+Para correr con lluvia, al atardecer o de noche (en el menú, **Hora** tiene ahora también *Anochecer* y *Noche*;
+`?hora=22` en la dirección). Las luces se encienden solas al salir si hace falta (atardecer, noche o lluvia) y se cambian
+con **L** (mando: **LB**; móvil: **💡**): apagadas → cortas → largas.
+- **Faros** de verdad: dos focos que alumbran la carretera y hacen sombra (uno en las motos), puestos donde el coche
+  tiene los faros (se reconocen por su brillo). **Cortas**: haz abierto hacia el suelo, unos 75 m. **Largas**: haz
+  estrecho y alto, unos 170 m.
+- **Focos de rally**: los coches que los traen (el WRC, el buggy…) los encienden con las largas: un haz ancho y largo
+  más. A cualquier otro se le puede poner una **barra de cuatro focos en el techo** (casilla «Barra de focos»).
+- **Pilotos** que se encienden con las luces y brillan mucho más **al frenar** (y tiñen de rojo el suelo), y luz blanca
+  al ir **marcha atrás**.
+- **Halos** en los faros y los pilotos: así se ven en la oscuridad los coches de los demás y el fantasma (que llevan las
+  luces encendidas cuando hace falta).
+- Con lluvia, las **gotas brillan dentro del haz** de los faros (y de noche apenas se ven fuera de él).
 
 ## Clasificación online y fantasmas
 Cada mejor vuelta tuya se guarda con su **fantasma** (un coche semitransparente que repite la vuelta) y puedes correr
@@ -219,6 +235,7 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `obstaculos.js` | Choques: troncos de árboles y rocas (leídos de lo que dibuja Mundos-), **casas, fuente y farolas del pueblo** (los `colliders` de su generador), **la iglesia** y demás `.glb` (su caja), cajas y muros, postes de meta y controles, **barreras** de los caminos (guardarraíl, muro, neumáticos… y la cinta y los conos, que solo frenan) y pretiles de los puentes. |
 | `cronometro.js` | Salida, controles en orden, vueltas, meta, parciales contra la mejor vuelta y récords. Si el camino no es circuito, es un tramo de una pasada. |
 | `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape, golpes, lluvia y truenos con Web Audio (sin archivos) · polvo, barro, salpicaduras y agua pulverizada. |
+| `luces.js` | Faros (cortas y largas), focos de rally o barra del techo, pilotos, freno, marcha atrás y halos. |
 | `tiempo.js`, `marcas.js` | Seco, lluvia o tormenta: gotas, cielo encapotado, relámpagos y los charcos que se ven · marcas de las ruedas según la superficie. |
 | `main.js` | Menú, carga, bucle (física a 120 Hz), HUD y minimapa, carreras en grupo y pantalla completa. `window.__rallys` deja probarlo desde la consola (piloto automático incluido). |
 | `fantasma.js`, `clasificacion.js` | Fantasmas (grabación, formato compacto y el coche semitransparente) y clasificación online en Supabase ([docs/ONLINE.md](docs/ONLINE.md)). |

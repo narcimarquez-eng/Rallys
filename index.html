@@ -49,7 +49,8 @@
         <label title="Control de estabilidad y de tracción, y una dirección más tranquila">Ayudas <select id="sel-ayudas"><option value="altas">Altas (fácil)</option><option value="medias">Medias</option><option value="no">Sin ayudas (experto)</option></select></label>
         <label>Dorsal <input id="sel-dorsal" type="number" min="1" max="99" inputmode="numeric"></label>
         <label><input id="sel-publico" type="checkbox"> Público</label>
-        <label>Hora <select id="sel-hora"><option value="">La del escenario</option><option value="9">Mañana</option><option value="13">Mediodía</option><option value="17.5">Atardecer</option></select></label>
+        <label title="Cuatro focos de rally sobre el techo (se encienden con las largas). Los coches que ya traen focos usan los suyos."><input id="sel-barra" type="checkbox"> Barra de focos</label>
+        <label>Hora <select id="sel-hora"><option value="">La del escenario</option><option value="9">Mañana</option><option value="13">Mediodía</option><option value="17.5">Atardecer</option><option value="18.6">Anochecer</option><option value="22">Noche</option></select></label>
         <label>Tiempo <select id="sel-tiempo"><option value="seco">☀️ Seco</option><option value="lluvia">🌧 Lluvia</option><option value="tormenta">⛈ Tormenta</option></select></label>
       </div>
       <p id="record-menu" class="record"></p>
@@ -58,8 +59,8 @@
       <button id="btn-correr" class="primario grande">¡A correr!</button>
       <details class="ayuda">
         <summary>Controles</summary>
-        <p><b>Teclado:</b> W/↑ acelerar · S/↓ frenar y marcha atrás · A D/← → girar · Espacio freno de mano · C cámara · R volver a la pista · Esc pausa · M sonido · F pantalla completa</p>
-        <p><b>Mando:</b> RT acelerar · LT frenar · stick izquierdo girar · A/B freno de mano · Y cámara · X volver a la pista · Start pausa</p>
+        <p><b>Teclado:</b> W/↑ acelerar · S/↓ frenar y marcha atrás · A D/← → girar · Espacio freno de mano · L luces · C cámara · R volver a la pista · Esc pausa · M sonido · F pantalla completa</p>
+        <p><b>Mando:</b> RT acelerar · LT frenar · stick izquierdo girar · A/B freno de mano · LB luces · Y cámara · X volver a la pista · Start pausa</p>
         <p><b>Móvil:</b> ◀ ▶ para girar, pedales a la derecha (acelerar, frenar y freno de mano) y botones arriba.</p>
       </details>
     </div>
@@ -86,7 +87,9 @@
       <div id="h-rpm"><i></i></div>
     </div>
     <div id="h-superficie"></div>
+    <div id="h-luces" hidden></div>
     <div id="botones-hud">
+      <button data-accion="luces" title="Luces: apagadas, cortas, largas (L)">💡</button>
       <button data-accion="camara" title="Cámara (C)">🎥</button>
       <button data-accion="reiniciar" title="Volver a la pista (R)">↺</button>
       <button data-accion="pausa" title="Pausa (Esc)">⏸</button>
