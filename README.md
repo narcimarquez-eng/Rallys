@@ -40,6 +40,24 @@ Vehículos: los 16 de `coches/indice.json` (exportados de Hacer coches, con su m
 WRC, un 4x4, un buggy, un monster truck y un camión 6x4, y **5 motos**) o **📂 cualquier `.glb`**.
 Los récords (mejor vuelta con sus parciales y mejor carrera por número de vueltas) se guardan en el navegador.
 
+## Lluvia, charcos y marcas de las ruedas
+En el menú, **Tiempo**: ☀️ seco, 🌧 lluvia o ⛈ tormenta (también `?tiempo=lluvia`; en una sala lo elige el anfitrión).
+- **Lluvia**: gotas que caen alrededor de la cámara, cielo encapotado y niebla más cerca, rumor de lluvia; con
+  tormenta, además, relámpagos que iluminan la escena y el trueno unos segundos después.
+- **Menos agarre**: cada superficie se moja a su manera (`mojado` en `SUPERFICIES` de `pista.js`): el asfalto y el
+  adoquín resbalan bastante, la hierba y la tierra (que se vuelve barro y frena más), algo; la arena mojada, en cambio,
+  agarra más. El marcador dice «Asfalto mojado», «Tierra mojado»… Con lluvia se frena en bastantes más metros.
+- **Charcos**: salen en los caminos donde es llano (más y más grandes con tormenta), siempre en el mismo sitio de cada
+  circuito, así que en una carrera en grupo todos los tienen igual. Al pisarlos, la rueda se frena en el agua: si los
+  pisa un solo lado, **el coche tira hacia ese lado** (aquaplaning). Levantan cortinas de agua.
+- El firme mojado levanta una **nube de agua** detrás de cada rueda, y lo suelto ya no levanta polvo sino barro.
+
+**Marcas de las ruedas** (`juego/marcas.js`), con lluvia o sin ella: rodadas hondas en el **barro**, la hierba aplastada
+(con lluvia, barro) en la **hierba**, surcos en la **nieve**, rayas blancas en el **hielo**, huellas en la tierra, la
+arena y la grava (más marcadas al derrapar), goma negra en el **asfalto** al derrapar, patinar o bloquear, una estela de
+**espuma** al cruzar el **agua** (vados y charcos) y, al salir, unos metros de **huellas mojadas**. Se van borrando
+poco a poco (la espuma en segundos; el barro, en un par de minutos). Las motos dejan una sola rodada por rueda.
+
 ## Clasificación online y fantasmas
 Cada mejor vuelta tuya se guarda con su **fantasma** (un coche semitransparente que repite la vuelta) y puedes correr
 contra él o contra el de cualquiera de la **clasificación** del circuito. Con Supabase configurado (gratis, ver
@@ -200,13 +218,15 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `coche.js` | Física arcade-creíble: **suspensión en las 4 ruedas** que sigue `alturaEn` y la pendiente (la carga de cada rueda sale de su muelle: en el aire no agarra), neumáticos con curva de agarre y círculo de fricción, **freno de mano para derrapar**, motor con curva de par, cambio automático de 6 marchas y marcha atrás, tracción total, gravedad en las cuestas, aire y arrastre del agua. Agarre: asfalto 1 > adoquín 0,86 > grava 0,74 > tierra 0,68 > hierba 0,55 > nieve 0,5 (neumáticos de clavos) > barro 0,48; agua 0,45 y frena. |
 | `obstaculos.js` | Choques: troncos de árboles y rocas (leídos de lo que dibuja Mundos-), **casas, fuente y farolas del pueblo** (los `colliders` de su generador), **la iglesia** y demás `.glb` (su caja), cajas y muros, postes de meta y controles, **barreras** de los caminos (guardarraíl, muro, neumáticos… y la cinta y los conos, que solo frenan) y pretiles de los puentes. |
 | `cronometro.js` | Salida, controles en orden, vueltas, meta, parciales contra la mejor vuelta y récords. Si el camino no es circuito, es un tramo de una pasada. |
-| `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape y golpes con Web Audio (sin archivos) · polvo, barro y salpicaduras. |
+| `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape, golpes, lluvia y truenos con Web Audio (sin archivos) · polvo, barro, salpicaduras y agua pulverizada. |
+| `tiempo.js`, `marcas.js` | Seco, lluvia o tormenta: gotas, cielo encapotado, relámpagos y los charcos que se ven · marcas de las ruedas según la superficie. |
 | `main.js` | Menú, carga, bucle (física a 120 Hz), HUD y minimapa, carreras en grupo y pantalla completa. `window.__rallys` deja probarlo desde la consola (piloto automático incluido). |
 | `fantasma.js`, `clasificacion.js` | Fantasmas (grabación, formato compacto y el coche semitransparente) y clasificación online en Supabase ([docs/ONLINE.md](docs/ONLINE.md)). |
 | `pegatinas.js`, `publico.js` | Pegatinas de rally proyectadas sobre la carrocería y el público (aldeanos de Armaduras-glb) en los puntos clave. |
 | `sala.js`, `rivales.js` | Carreras en grupo: la sala (Supabase Realtime + WebRTC) y los coches de los demás, interpolados ([docs/GRUPO.md](docs/GRUPO.md)). |
 
-`npm test` prueba sin navegador una vuelta entera con piloto automático (los 5 controles en orden, el puente por
+`npm test` prueba sin navegador una vuelta entera (y, aparte, el manejo de coches y motos, y la lluvia: frenada en mojado
+y charcos) con piloto automático (los 5 controles en orden, el puente por
 encima del cauce, asfalto/grava/adoquín y la meta) y un choque contra el guardarraíl.
 
 ## Plan por fases

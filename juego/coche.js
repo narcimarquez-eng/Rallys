@@ -7,10 +7,12 @@
 //  · Agarre según la superficie de cada rueda (asfalto > grava > tierra > barro > hierba; agua en el vado).
 //  · Motor con curva de par, cambio automático de 6 marchas y marcha atrás, tracción total.
 //  · Gravedad a lo largo de la pendiente, rodadura, aire y arrastre del agua.
+//  · Lluvia (pista.lluvia): menos agarre según la superficie, y charcos que frenan la rueda que los pisa (si los pisa
+//    un solo lado, el coche tira hacia ese lado: aquaplaning).
 //  · Motos (medidas.moto): la misma física con una vía pequeña de mentira, pero sin balanceo hacia fuera: la moto se
 //    inclina hacia dentro de la curva lo que pide la fuerza centrífuga (this.bal es esa inclinación).
 // No depende de three.js: el dibujo lee el estado (posición, giros, ruedas) en cada fotograma.
-import { SUPERFICIES, bache } from './pista.js';
+import { SUPERFICIES, bache, agarreCon, rodaduraCon } from './pista.js';
 
 const G = 9.81;
 
@@ -142,7 +144,8 @@ export class Coche {
 
     // --- Suspensión: altura del suelo bajo cada rueda y fuerza de su muelle ---
     let fzDel = 0, fzTras = 0, contactos = 0, fy = 0, tCab = 0, tBal = 0;
-    let agarreDel = 0, agarreTras = 0, nDel = 0, nTras = 0, rodadura = 0, aguaMax = 0;
+    let agarreDel = 0, agarreTras = 0, nDel = 0, nTras = 0, rodadura = 0, aguaMax = 0, charcoL = 0, charcoTz = 0;
+    const lluvia = this.pista.lluvia || 0;
     const alturas = [];
     const balS = this.moto ? 0 : this.bal; // (la inclinación de la moto no mueve sus ruedas)
     for (const w of this.ruedas) {
@@ -171,10 +174,14 @@ export class Coche {
       w.compAnt = w.comp;
       w.fz = f;
       fy += f; tCab += f * w.lz; tBal += f * w.lx;
-      const agarre = sup.agarre * (FIRMES.has(q.tipo) ? p.agarreFirme : p.agarreSuelto) * (q.agua > 0.04 ? 0.9 : 1);
+      const firme = FIRMES.has(q.tipo) || (q.charco && FIRMES.has(q.charco.tipo));
+      const agarre = agarreCon(q.tipo, lluvia) * (firme ? p.agarreFirme : p.agarreSuelto) * (q.agua > 0.04 ? 0.9 : 1);
       if (w.del) { fzDel += f; if (w.contacto) { agarreDel += agarre; nDel++; } } else { fzTras += f; if (w.contacto) { agarreTras += agarre; nTras++; } }
-      if (w.contacto) rodadura += sup.rodadura / 4;
-      aguaMax = Math.max(aguaMax, q.agua);
+      if (w.contacto) rodadura += rodaduraCon(q.tipo, lluvia) / 4;
+      if (q.charco) { // el charco frena esa rueda: arrastre hacia atrás y par de giro hacia ese lado
+        const k = Math.min(0.15, q.agua) * 2.4;
+        charcoL += k / 4; charcoTz += k / 4 * w.lx;
+      } else aguaMax = Math.max(aguaMax, q.agua);
     }
     const muDel = nDel ? agarreDel / nDel : 0, muTras = nTras ? agarreTras / nTras : 0;
     this.enSuelo = contactos > 0;
@@ -290,6 +297,11 @@ export class Coche {
       const k = Math.min(1.2, aguaMax) * 1.6;
       FL -= vL * masa * k; FT -= vT * masa * k * 0.5;
     }
+    if (charcoL > 0) {
+      FL -= vL * masa * charcoL; FT -= vT * masa * charcoL * 0.3;
+      this._charcoTz = vL * masa * charcoTz * 0.8; // (se aplica al giro, abajo)
+    } else this._charcoTz = 0;
+    this.enCharco = charcoL > 0;
     // pendiente: la gravedad empuja cuesta abajo (desde las alturas bajo las ruedas)
     const hDel = (alturas[0] + alturas[1]) / 2, hTras = (alturas[2] + alturas[3]) / 2;
     const hIzq = (alturas[0] + alturas[2]) / 2, hDer = (alturas[1] + alturas[3]) / 2;
@@ -303,7 +315,7 @@ export class Coche {
     this.vx += (FL * sn + FT * cs) / masa * dt;
     this.vz += (FL * cs - FT * sn) / masa * dt;
     // giro: par de los neumáticos
-    let tz = this.a * (fyDel * cd + fxDel * sd) - this.b * fyTras + tzEsc;
+    let tz = this.a * (fyDel * cd + fxDel * sd) - this.b * fyTras + tzEsc + this._charcoTz;
     tz -= this.r * this.Iz * 1.2 * lento * enContacto; // sin derrapes fantasma parado
     this.r += tz / this.Iz * dt;
     if (!this.enSuelo) this.r *= Math.exp(-dt * 0.3);

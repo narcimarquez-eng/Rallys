@@ -14,6 +14,8 @@ import { Camaras } from './camaras.js';
 import { Controles } from './controles.js';
 import { Sonido } from './sonido.js';
 import { Particulas } from './particulas.js';
+import { Marcas, anchoNeumatico } from './marcas.js';
+import { Tiempo, TIEMPOS } from './tiempo.js';
 import { generarCoche, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
 import { Rival, ESTADO, FASE, COLORES, ordenar } from './rivales.js';
@@ -34,6 +36,7 @@ try { Object.assign(prefs, JSON.parse(localStorage.getItem('rallys.prefs') || '{
 if (!(prefs.dorsal >= 1 && prefs.dorsal <= 99)) prefs.dorsal = 2 + Math.floor(Math.random() * 97);
 if (!/^#[0-9a-f]{6}$/i.test(prefs.colorPegatinas || '')) prefs.colorPegatinas = ['#e8541e', '#1f6fd6', '#1e9e50', '#c0182b', '#7b3fd0', '#f0b400'][Math.floor(Math.random() * 6)];
 if (prefs.publico === undefined) prefs.publico = true;
+if (!TIEMPOS[prefs.tiempo]) prefs.tiempo = 'seco'; // seco, lluvia o tormenta (tiempo.js)
 if (!['altas', 'medias', 'no'].includes(prefs.ayudas)) prefs.ayudas = 'altas'; // ayudas a la conducción (coche.js, AYUDAS)
 const guardarPrefs = () => { try { localStorage.setItem('rallys.prefs', JSON.stringify(prefs)); } catch (e) { /* nada */ } };
 const esTactil = () => prefs.tactil != null ? prefs.tactil : matchMedia('(pointer: coarse)').matches;
@@ -211,6 +214,11 @@ $('sel-vueltas').onchange = e => {
 $('sel-camara').onchange = e => { prefs.camara = e.target.value; guardarPrefs(); };
 $('sel-calidad').onchange = e => { prefs.calidad = e.target.value; guardarPrefs(); };
 $('sel-hora').onchange = e => { prefs.hora = e.target.value; guardarPrefs(); };
+$('sel-tiempo').value = prefs.tiempo;
+$('sel-tiempo').onchange = e => {
+  if (sala && !sala.soyAnfitrion) { e.target.value = prefs.tiempo; aviso('En la sala, el tiempo lo elige el anfitrión'); return; }
+  prefs.tiempo = e.target.value; guardarPrefs(); pintarMenu();
+};
 $('sel-dorsal').value = String(prefs.dorsal);
 $('sel-dorsal').onchange = e => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 99) { prefs.dorsal = v; guardarPrefs(); sincronizarYo(); } else e.target.value = String(prefs.dorsal); };
 $('sel-publico').checked = !!prefs.publico;
@@ -286,6 +294,7 @@ async function empezarPartida(enGrupo) {
       if (!esc.caminos.some(c => !E.esRio(c) && c.puntos.length >= 2)) aviso('Este escenario no tiene caminos: se corre campo a través y sin controles.');
       construirEscena();
     }
+    aplicarTiempo();
     textoCarga('Cargando el coche…');
     await prepararCoche();
     await prepararPublico();
@@ -328,10 +337,28 @@ function construirEscena() {
   escena.setNiebla(Math.min(esc.ambiente.niebla, 0.45));
   particulas = new Particulas(scene); redimensionar();
   pista = new Pista(E, esc);
+  marcas = new Marcas(scene, pista); tiempo = null; claveTiempo = null;
   obstaculos = new Obstaculos(E, esc, pista);
   obstaculos.construir(escena, THREE);
   camaras = new Camaras(camara, pista);
   dibujarMapaBase();
+}
+// El tiempo (tiempo.js): la hora, la lluvia y sus charcos; se rehace si cambia algo en el menú
+let tiempo = null, marcas = null, claveTiempo = null;
+function aplicarTiempo() {
+  const clave = prefs.tiempo + '|' + prefs.hora;
+  if (tiempo && clave === claveTiempo) return;
+  claveTiempo = clave;
+  if (tiempo) tiempo.quitar();
+  escena.setHora(prefs.hora !== '' ? +prefs.hora : esc.ambiente.hora);
+  tiempo = new Tiempo(scene, escena, prefs.tiempo, prefs.calidad);
+  tiempo.encapotar();
+  escena.setNiebla(tiempo.niebla(Math.min(esc.ambiente.niebla, 0.45)));
+  pista.ponerLluvia(tiempo.lluvia);
+  tiempo.dibujarCharcos(pista);
+  tiempo.alTrueno = d => sonido.trueno(d);
+  sonido.setLluvia(tiempo.lluvia);
+  marcas.setLuz(0.25 + 0.75 * (escena._dia == null ? 1 : escena._dia) * (1 - 0.25 * tiempo.lluvia));
 }
 // El público (aldeanos de Armaduras-glb) en la meta, los controles y las curvas cerradas
 let publico = null, claveP = null;
@@ -405,6 +432,7 @@ function puntoSalida() {
 function nuevaCarrera() {
   const s = modoGrupo ? puestoParrilla() : puntoSalida();
   coche.reiniciar(s.x, s.z, s.rumbo);
+  if (marcas) marcas.limpiar();
   crono = new Cronometro(esc, pista, prefs.vueltas, fuenteEsc.id);
   crono.coche = datosCoche.nombre;
   grabadora.reiniciar(); subida = null;
@@ -613,7 +641,7 @@ function actualizarHUD(forzar) {
   $('h-marcha').textContent = coche.atras ? 'R' : coche.marcha;
   $('h-rpm').firstChild.style.width = Math.round((coche.rpm - coche.p.rpmRalenti) / (coche.p.rpmCorte - coche.p.rpmRalenti) * 100) + '%';
   const sup = supActual();
-  $('h-superficie').textContent = (SUPERFICIES[sup] || {}).nombre || sup;
+  $('h-superficie').textContent = ((SUPERFICIES[sup] || {}).nombre || sup) + (pista.lluvia && (SUPERFICIES[sup] || {}).mojado ? ' mojado' : '');
   if (modoGrupo) pintarPuestos();
 }
 function supActual() {
@@ -740,6 +768,8 @@ function bucle(ahora) {
   if ((tPueblos += dt) > 1) { tPueblos = 0; obstaculos.actualizarPueblos(escena); }
   emitirParticulas(dt);
   particulas.actualizar(dt);
+  if (marcas) marcas.actualizar(dt, coche, anchoNeumatico(coche.m), pista.lluvia);
+  if (tiempo) tiempo.actualizar(dt, camara);
   sonido.actualizar({ rpm: coche.rpm, gas: coche.gasActual || 0, velocidad: coche.velocidad, superficie: supActual(), enSuelo: coche.enSuelo, derrape: Math.max(...coche.ruedas.map(w => w.deslizando)), agua: coche.agua });
   if (tMensaje > 0) { tMensaje -= dt; if (tMensaje <= 0) mensaje('', ''); }
   actualizarHUD(); dibujarMinimapa(dt);
@@ -767,6 +797,7 @@ function avanzar(seg) {
   for (let k = 0; k < n; k++) {
     const px = coche.x, pz = coche.z;
     coche.paso(PASO, estado === 'fin' ? { gas: 0, freno: 0.4, giro: 0, manoFreno: false } : pilotoAuto(), obstaculos);
+    if (marcas) marcas.actualizar(PASO, coche, anchoNeumatico(coche.m), pista.lluvia);
     if (estado === 'carrera') crono.actualizar(PASO, px, pz, coche.x, coche.z);
     for (const ev of crono.eventos) evento(ev);
     crono.eventos.length = 0; // cada evento, una vez (tras la meta el cronómetro ya no los borra)
@@ -812,18 +843,30 @@ function emitirParticulas(dt) {
     if (!w.contacto) continue;
     const sup = SUPERFICIES[w.sup];
     if (w.agua > 0.04 && v > 2) {
-      const n = Math.min(6, v * dt * 8 * Math.min(1, w.agua * 4));
+      // en los charcos, cortinas de agua a los lados, más grandes cuanto más rápido
+      const n = Math.min(w.sup === 'charco' ? 10 : 6, v * dt * (w.sup === 'charco' ? 14 : 8) * Math.min(1, w.agua * 4));
       for (let k = 0; k < n; k++) particulas.emitir(w.x, w.y - coche.m.radio + 0.2, w.z, coche.vx * 0.3 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, coche.vz * 0.3 + (Math.random() - 0.5) * 4, '#e6f4fa', 0.9, 0.9);
       continue;
     }
+    const lluvia = pista.lluvia;
+    // con lluvia, el firme mojado levanta una nube de agua pulverizada detrás de cada rueda
+    if (lluvia && sup && !sup.polvo && v > 7) {
+      const n = (v - 7) * dt * 1.6 * lluvia * (prefs.calidad === 'baja' ? 0.5 : 1);
+      let ent = Math.floor(n); if (Math.random() < n - ent) ent++;
+      for (let k = 0; k < ent; k++) particulas.emitir(w.x, w.y - coche.m.radio + 0.25, w.z,
+        coche.vx * 0.55 + (Math.random() - 0.5) * 2.5, 0.6 + Math.random() * 1.4, coche.vz * 0.55 + (Math.random() - 0.5) * 2.5, '#d3dbe2', 1.6 + Math.random(), 0.7 + Math.random() * 0.5);
+      continue;
+    }
     if (!sup || !sup.polvo) continue;
+    // con lluvia, lo suelto no levanta polvo sino barro (menos y más pesado)
+    const polvo = lluvia && w.sup !== 'nieve' ? '#4b3a2a' : sup.polvo, kLluvia = lluvia && w.sup !== 'nieve' ? 0.55 : 1;
     const fuerza = (w.del ? 0.25 : 1) * Math.min(1, v / 25) + w.deslizando * 1.5 + w.patinando;
-    const n = fuerza * dt * 22 * (prefs.calidad === 'baja' ? 0.5 : 1);
+    const n = fuerza * dt * 22 * (prefs.calidad === 'baja' ? 0.5 : 1) * kLluvia;
     let ent = Math.floor(n); if (Math.random() < n - ent) ent++;
     for (let k = 0; k < ent; k++) {
       particulas.emitir(w.x + (Math.random() - 0.5) * 0.4, w.y - coche.m.radio + 0.15, w.z + (Math.random() - 0.5) * 0.4,
         -coche.vx * 0.12 + (Math.random() - 0.5) * 1.5, 0.4 + Math.random() * 1.2, -coche.vz * 0.12 + (Math.random() - 0.5) * 1.5,
-        sup.polvo, 1.2 + Math.random() * 1.2, 1.4 + Math.random() * 1.2);
+        polvo, 1.2 + Math.random() * 1.2, (1.4 + Math.random() * 1.2) * kLluvia);
     }
   }
 }
@@ -870,7 +913,7 @@ function colorDe(id) {
 // Lo que publicas en la sala: nombre, coche y lo elegido en el menú (que vale si eres el anfitrión)
 function sincronizarYo() {
   if (!sala) return;
-  const c = { nombre: prefs.piloto || 'Piloto', coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas };
+  const c = { nombre: prefs.piloto || 'Piloto', coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas };
   if (JSON.stringify(c) !== JSON.stringify({ nombre: sala.yo.nombre, coche: sala.yo.coche, conf: sala.yo.conf, dorsal: sala.yo.dorsal, colorPegatinas: sala.yo.colorPegatinas })) sala.publicar(c);
 }
 // Si no eres el anfitrión: su circuito y sus vueltas. → ¿ha cambiado algo?
@@ -884,6 +927,7 @@ function aplicarConf(conf) {
   }
   const v = +conf.vueltas;
   if (v >= 1 && v <= 20 && v !== prefs.vueltas) { prefs.vueltas = v; $('sel-vueltas').value = String(v); cambio = true; }
+  if (TIEMPOS[conf.tiempo] && conf.tiempo !== prefs.tiempo) { prefs.tiempo = conf.tiempo; $('sel-tiempo').value = conf.tiempo; cambio = true; }
   return cambio;
 }
 function seguirAnfitrion() { return !!sala && !sala.soyAnfitrion && aplicarConf((sala.anfitrion || {}).conf); }
@@ -896,7 +940,7 @@ async function entrarSala(codigo) {
   if (!prefs.piloto) { aviso('Pon antes tu nombre de piloto (arriba, en la clasificación)'); const n = $('nombre-piloto'); if (n) n.focus(); return; }
   if (sala) await salirSala(true);
   grupo.uniendo = true; grupo.error = null; grupo.codigoPedido = codigo; pintarGrupo();
-  const s = new Sala(cfg, { id: idNuevo(), nombre: prefs.piloto, coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas, fase: 'menu', carrera: null },
+  const s = new Sala(cfg, { id: idNuevo(), nombre: prefs.piloto, coche: infoCoche(elegidoCoche), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo }, dorsal: prefs.dorsal, colorPegatinas: prefs.colorPegatinas, fase: 'menu', carrera: null },
     { directa: params.get('p2p') !== '0', depurar: params.has('depurar') });
   s.on('pilotos', alCambiarPilotos).on('mensaje', alMensaje).on('red', () => pintarGrupo())
     .on('estado', (id, v) => { grupo.ultimos.set(id, v); const r = grupo.rivales.get(id); if (r) r.recibir(v, performance.now() / 1000); })
@@ -946,7 +990,7 @@ function empezarGrupo() {
   if (!compartible(elegidoEsc)) { aviso('Ese circuito es un archivo de tu ordenador y los demás no lo tienen: elige uno de la lista'); return; }
   const corriendo = [...sala.pilotos.values()].filter(p => p.id !== sala.yo.id && p.carrera && ['cargando', 'listo', 'carrera'].includes(p.fase));
   if (corriendo.length && !confirm('Hay pilotos que aún no han terminado la carrera anterior. ¿Empezar otra?')) return;
-  const d = { carrera: idNuevo(), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas } };
+  const d = { carrera: idNuevo(), conf: { esc: infoEsc(elegidoEsc), vueltas: prefs.vueltas, tiempo: prefs.tiempo } };
   sala.enviar('cargar', d);
   carreraGrupo(d);
 }
@@ -1113,7 +1157,7 @@ function pintarGrupo() {
   const enCarrera = ps.filter(p => p.carrera && ['cargando', 'listo', 'carrera'].includes(p.fase));
   d.innerHTML = `<div class="grupo-cab"><b>👥 Sala <span class="g-codigo">${sala.codigo}</span></b>
       <span><button id="g-copiar">🔗 Copiar enlace</button> <button id="g-salir">Salir</button></span></div>
-    <p class="nota">Circuito: <b>${esc_(conf.esc ? conf.esc.nombre : '–')}</b> · ${conf.vueltas || '?'} ${conf.vueltas == 1 ? 'vuelta' : 'vueltas'}${soy ? ' (lo eliges tú arriba)' : ' (lo elige ' + esc_(anf ? anf.nombre : 'el anfitrión') + ')'}</p>
+    <p class="nota">Circuito: <b>${esc_(conf.esc ? conf.esc.nombre : '–')}</b> · ${conf.vueltas || '?'} ${conf.vueltas == 1 ? 'vuelta' : 'vueltas'} · ${TIEMPOS[conf.tiempo || 'seco'].nombre.toLowerCase()}${soy ? ' (lo eliges tú arriba)' : ' (lo elige ' + esc_(anf ? anf.nombre : 'el anfitrión') + ')'}</p>
     <ul class="g-pilotos">${ps.map(p => {
       const yo = p.id === sala.yo.id, red = yo ? '' : sala.red(p.id);
       const f = p.fase === 'fin' && p.total != null ? '🏁 ' + fmt(p.total) : TEXTO_FASE[p.fase] || '';
@@ -1175,6 +1219,7 @@ if (window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').
   if (params.get('vueltas')) prefs.vueltas = +params.get('vueltas');
   if (params.get('camara')) prefs.camara = params.get('camara');
   if (params.get('calidad')) prefs.calidad = params.get('calidad');
+  if (TIEMPOS[params.get('tiempo')]) { prefs.tiempo = params.get('tiempo'); $('sel-tiempo').value = prefs.tiempo; }
   pintarMenu();
   requestAnimationFrame(bucle);
   if (params.has('jugar')) empezarPartida();
@@ -1191,6 +1236,6 @@ window.__rallys = {
   async foto(archivo) { const m = await cargarCoche(url(archivo)); return fotoCoche(m.objeto, 480, 266); },
   get publico() { return publico; }, set camaraFija(v) { camaraFija = v; }, get modelo() { return modelo; },
   get sala() { return sala; }, get grupo() { return grupo; }, get modoGrupo() { return modoGrupo; }, entrarSala, salirSala, empezarGrupo,
-  get fantasma() { return fantasma; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
+  get fantasma() { return fantasma; }, get marcas() { return marcas; }, get tiempo() { return tiempo; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
   avanzar, set autopiloto(v) { autopiloto = v; }, get autopiloto() { return autopiloto; }
 };

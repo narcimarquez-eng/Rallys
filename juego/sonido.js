@@ -5,12 +5,13 @@
 //    sube con la velocidad.
 //  · Derrape: chirrido en asfalto y adoquín; en lo suelto, más ruido de piedras.
 //  · Golpes: un golpe corto filtrado, según la fuerza y el material (metal, madera, goma, piedra…).
+//  · Lluvia: ruido filtrado (el rumor) más un chisporroteo de gotas; truenos con su retumbar grave.
 // El navegador solo deja sonar después de un toque o una tecla: se crea en el primer «¡A correr!».
 const SUP = {
   asfalto: { f: 500, q: 0.6, g: 0.05 }, piedra: { f: 900, q: 0.9, g: 0.14 }, grava: { f: 2200, q: 0.5, g: 0.3 },
   tierra: { f: 1000, q: 0.7, g: 0.2 }, arena: { f: 700, q: 0.6, g: 0.18 }, barro: { f: 320, q: 1.2, g: 0.28 },
   hierba: { f: 1500, q: 0.4, g: 0.15 }, roca: { f: 1300, q: 0.8, g: 0.22 }, nieve: { f: 600, q: 0.5, g: 0.12 },
-  hielo: { f: 400, q: 0.5, g: 0.04 }, agua: { f: 900, q: 0.4, g: 0.55 }
+  hielo: { f: 400, q: 0.5, g: 0.04 }, agua: { f: 900, q: 0.4, g: 0.55 }, charco: { f: 1100, q: 0.4, g: 0.5 }
 };
 const GOLPES = { metal: [1800, 6], madera: [600, 3], goma: [180, 1.5], piedra: [350, 2], golpe: [250, 1.5], paja: [400, 0.8], cinta: [2500, 8], cono: [1200, 4] };
 
@@ -62,6 +63,38 @@ export class Sonido {
     this.fViento = ctx.createBiquadFilter(); this.fViento.type = 'lowpass'; this.fViento.frequency.value = 600;
     this.gViento = ctx.createGain(); this.gViento.gain.value = 0;
     fuenteRuido().connect(this.fViento); this.fViento.connect(this.gViento); this.gViento.connect(this.maestro);
+    // Lluvia
+    this.fLluvia = ctx.createBiquadFilter(); this.fLluvia.type = 'bandpass'; this.fLluvia.frequency.value = 3200; this.fLluvia.Q.value = 0.35;
+    this.gLluvia = ctx.createGain(); this.gLluvia.gain.value = 0;
+    fuenteRuido().connect(this.fLluvia); this.fLluvia.connect(this.gLluvia); this.gLluvia.connect(this.maestro);
+    this.fGotas = ctx.createBiquadFilter(); this.fGotas.type = 'highpass'; this.fGotas.frequency.value = 5000;
+    this.modGotas = ctx.createGain(); this.modGotas.gain.value = 0;
+    const lfo3 = ctx.createOscillator(); lfo3.type = 'square'; lfo3.frequency.value = 37; lfo3.connect(this.modGotas.gain); lfo3.start();
+    this.gGotas = ctx.createGain(); this.gGotas.gain.value = 0;
+    fuenteRuido().connect(this.fGotas); this.fGotas.connect(this.modGotas); this.modGotas.connect(this.gGotas); this.gGotas.connect(this.maestro);
+    if (this._lluvia) this.setLluvia(this._lluvia);
+  }
+  // 0 (nada) … 1 (tormenta)
+  setLluvia(i) {
+    this._lluvia = i;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.gLluvia.gain.setTargetAtTime(0.16 * i, t, 0.5);
+    this.gGotas.gain.setTargetAtTime(0.05 * i, t, 0.5);
+  }
+  // dist: 0 (encima) … 1 (lejos)
+  trueno(dist) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, dur = 2.5 + dist * 2.5;
+    const src = ctx.createBufferSource(); src.buffer = this.ruido; src.loop = true;
+    const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(dist < 0.3 ? 900 : 380, t); fl.frequency.exponentialRampToValueAtTime(90, t + dur);
+    const g = ctx.createGain(), v = 0.9 - dist * 0.55;
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(v, t + (dist < 0.3 ? 0.03 : 0.4));
+    // retumbos
+    for (let k = 1; k < 4; k++) g.gain.setTargetAtTime(v * (0.4 + Math.random() * 0.5), t + k * dur / 5, 0.15);
+    g.gain.setTargetAtTime(0.0001, t + dur * 0.7, dur / 5);
+    src.connect(fl); fl.connect(g); g.connect(this.maestro);
+    src.start(t, Math.random()); src.stop(t + dur + 1.5);
   }
   setActivo(v) { this.activo = v; if (this.maestro) this.maestro.gain.setTargetAtTime(v ? this.volumen : 0, this.ctx.currentTime, 0.05); }
   pausar(v) { if (!this.ctx) return; if (v) this.ctx.suspend(); else this.ctx.resume(); }
