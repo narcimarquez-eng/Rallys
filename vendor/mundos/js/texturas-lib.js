@@ -14,6 +14,7 @@
   'use strict';
 
   const BASE = 'assets/texturas/';
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
   const CATALOGO = {
     tejados: { nombre: 'Tejados', t01: 'Teja árabe roja', t02: 'Pizarra', t03: 'Tablillas de madera', t04: 'Teja con musgo', t05: 'Chapa ondulada',
@@ -47,8 +48,8 @@
     const [g, t] = id.split('/');
     return /^(t\d\d|a\d|m\d)$/.test(t || '') && !!(CATALOGO[g] && CATALOGO[g][t]);
   };
-  const ruta = id => BASE + id + '.jpg';
-  const miniatura = id => BASE + 'miniaturas/' + id.replace('/', '-') + '.jpg';
+  const ruta = id => rutaMundos(BASE + id + '.jpg');
+  const miniatura = id => rutaMundos(BASE + 'miniaturas/' + id.replace('/', '-') + '.jpg');
   const nombre = id => valida(id) ? CATALOGO[id.split('/')[0]][id.split('/')[1]] : '';
   const lista = grupo => Object.keys(CATALOGO[grupo] || {}).filter(k => k !== 'nombre').map(t => grupo + '/' + t);
 

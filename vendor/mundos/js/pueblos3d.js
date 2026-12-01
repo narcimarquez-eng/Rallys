@@ -6,11 +6,12 @@ const SCRIPTS = [
   ['js/pueblo-edits.js', 'module'], ['js/casas-glb.js'], ['js/village-core.js', 'module']
 ];
 let carga = null;
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 function script(src, tipo) {
   return new Promise((ok, mal) => {
     const s = document.createElement('script');
     if (tipo) s.type = tipo;
-    s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src));
+    s.src = rutaMundos(src); s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src));
     document.head.appendChild(s);
   });
 }

@@ -4,6 +4,7 @@
 // y una segunda pasada a otra escala rompe la repetición. Cada roca puede llevar su tinte (color de instancia).
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
 export const FORMAS_ROCA = [['variada', 'Variadas'], ['canto', 'Canto rodado'], ['losa', 'Losa'], ['bloque', 'Bloque fracturado'], ['aguja', 'Aguja'], ['partida', 'Roca partida'], ['risco', 'Risco (columna de caras planas)']];
 export const PIEDRAS = [['mezcla', 'Mezcla'], ['granito', 'Granito con líquenes'], ['gris', 'Caliza gris'], ['musgo', 'Con musgo'], ['estratos', 'En estratos'], ['ocre', 'Arenisca ocre'], ['oscura', 'Pizarra oscura']];
@@ -86,10 +87,19 @@ export function geoRocaForma(forma, variante) {
 }
 
 const TEX = {}, MATS = {};
+let pbrRocasActivo = true;
+export function setPBRRocas(activo) {
+  pbrRocasActivo = !!activo;
+  const ns = pbrRocasActivo ? 1.25 : 0.0;
+  for (const m of Object.values(MATS)) {
+    if (m.normalScale) m.normalScale.set(ns, ns);
+    m.roughness = pbrRocasActivo ? 0.92 : 0.72;
+  }
+}
 function textura(nombre, normal) {
   const k = nombre + (normal ? '_n' : '');
   if (!TEX[k]) {
-    const t = new THREE.TextureLoader().load('assets/rocas/' + k + '.jpg');
+    const t = new THREE.TextureLoader().load(rutaMundos('assets/rocas/' + k + '.jpg'));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     if (!normal) t.colorSpace = THREE.SRGBColorSpace;
@@ -105,9 +115,10 @@ export function materialRoca(piedra, metrosPorFoto, tinte) {
   if (!PIEDRAS.some(p => p[0] === piedra) || piedra === 'mezcla') piedra = 'granito';
   const clave = piedra + (metrosPorFoto || 2.2) + (tinte ? '#' + tinte.getHexString() : '');
   if (MATS[clave]) return MATS[clave];
+  const ns = pbrRocasActivo ? 1.25 : 0.0;
   const m = new THREE.MeshStandardMaterial({
-    map: textura(piedra), normalMap: textura(piedra, true), normalScale: new THREE.Vector2(1.1, 1.1),
-    vertexColors: true, roughness: 0.93, metalness: 0
+    map: textura(piedra), normalMap: textura(piedra, true), normalScale: new THREE.Vector2(ns, ns),
+    vertexColors: true, roughness: pbrRocasActivo ? 0.92 : 0.72, metalness: 0
   });
   if (tinte) m.color.copy(tinte);
   const esc = { value: 1 / (metrosPorFoto || 2.2) }, gan = { value: GANANCIA[piedra] || 1 };

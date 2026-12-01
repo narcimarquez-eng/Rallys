@@ -22,6 +22,7 @@
   'use strict';
 
   const BASE = 'glb/pueblo/';
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
   // Catálogo de texturas (assets/texturas/<grupo>/tNN.jpg) con el número de la hoja de referencia
   const TEXTURAS = {
@@ -104,7 +105,7 @@
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       cargador = new GLTFLoader();
     }
-    return cargador.loadAsync(url);
+    return cargador.loadAsync(rutaMundos(url));
   }
 
   // Prototipo: lista de { geometria, material, nombre } en coordenadas del modelo (todas las mallas aplanadas)
@@ -178,7 +179,7 @@
     const clave = grupo + '/' + id;
     if (!texCache.has(clave)) {
       pendientes.set(clave, []);
-      const t = new THREE.TextureLoader().load('assets/texturas/' + clave + '.jpg', () => {
+      const t = new THREE.TextureLoader().load(rutaMundos('assets/texturas/' + clave + '.jpg'), () => {
         (pendientes.get(clave) || []).forEach(d => { d.needsUpdate = true; });
         pendientes.delete(clave);
       });

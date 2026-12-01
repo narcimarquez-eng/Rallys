@@ -5,6 +5,7 @@
 //   lejos  → un impostor: una tarjeta que mira a la cámara con la foto del árbol hecha desde 8 ángulos
 // Cada 0,1 s se reparte cada árbol en su nivel y se descartan los que quedan fuera de la vista.
 import * as THREE from 'three';
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
 // Distancias (m) de cambio de nivel y distancia máxima, por calidad
 export const DISTANCIAS = {
@@ -129,7 +130,7 @@ export class Vegetacion {
     const def = this.o.especies[id];
     const p = (async () => {
       if (!def) throw new Error('Especie desconocida: ' + id);
-      const gltf = await this.o.loader.loadAsync(def.archivo);
+      const gltf = await this.o.loader.loadAsync(rutaMundos(def.archivo));
       gltf.scene.updateMatrixWorld(true);
       const partes = {};
       gltf.scene.traverse(o => { if (o.isMesh && /^(tronco|copa)(_medio)?$/.test(o.name)) partes[o.name] = o; });

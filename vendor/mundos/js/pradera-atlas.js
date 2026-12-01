@@ -49,7 +49,7 @@
     }
   };
 
-  const ATLAS_ALTOS_TIPOS = ['hierbaAlta', 'bambu'];
+  const ATLAS_ALTOS_TIPOS = ['hierbaAlta', 'bambu', 'juncos'];
 
   const ATLAS_ALTOS_META = {
     hierbaAlta: {
@@ -77,6 +77,19 @@
       swayFreq: 1.65,
       pushAmp: 0.24,
       celdas: ['bambu_esmeralda', 'bambu_jade_denso', 'bambu_dorado', 'bambu_brote_tupido']
+    },
+    juncos: {
+      id: 'juncos',
+      nombre: 'Juncos y Espadañas',
+      cols: 2,
+      rows: 2,
+      tam: 512,
+      anchoBase: 0.94,
+      altoBase: 1.46,
+      swayAmp: 0.165,
+      swayFreq: 1.72,
+      pushAmp: 0.30,
+      celdas: ['juncos_espadanas', 'carrizal_ribera', 'juncos_tiernos', 'anea_densa']
     }
   };
 
@@ -583,27 +596,67 @@
     ctx.restore();
   }
 
+  // Oscurece progresivamente la base de cada mata sin alterar el canal alfa (oclusión interna en textura)
+  function aplicarSombraBaseCelda(ctx, x0, y0, s, fuerza = 0.56) {
+    if (!ctx || typeof ctx.createLinearGradient !== 'function') return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    const g = ctx.createLinearGradient(x0, y0 + s, x0, y0 + s * 0.50);
+    g.addColorStop(0, `rgba(7, 18, 6, ${fuerza.toFixed(2)})`);
+    g.addColorStop(0.45, `rgba(10, 24, 9, ${(fuerza * 0.42).toFixed(2)})`);
+    g.addColorStop(1, 'rgba(10, 24, 9, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x0, y0, s, s);
+    ctx.restore();
+  }
+
   function dibujarMargarita(ctx, cx, cy, radio, petColor, centroColor) {
     ctx.save();
     ctx.translate(cx, cy);
+    // Sombra suave proyectada solo sobre el follaje y tallos existentes (source-atop evita halos en alphaTest)
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'rgba(10, 26, 8, 0.44)';
+    ctx.beginPath();
+    ctx.arc(radio * 0.16, radio * 0.26, radio * 0.96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     const petalos = 9;
-    ctx.fillStyle = petColor;
+    // Pétalos con ligera profundidad en los inferiores (sin salirse del recorte alfa)
     for (let i = 0; i < petalos; i++) {
       const a = (i / petalos) * Math.PI * 2;
+      const esInferior = Math.cos(a) < -0.15;
       ctx.save();
       ctx.rotate(a);
+      ctx.fillStyle = petColor;
       ctx.beginPath();
       ctx.ellipse(0, -radio * 0.64, radio * 0.24, radio * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (esInferior) {
+        ctx.fillStyle = 'rgba(24, 40, 54, 0.20)';
+        ctx.beginPath();
+        ctx.ellipse(0, -radio * 0.62, radio * 0.23, radio * 0.43, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
-    ctx.fillStyle = '#ca8a04';
+    // Halo de sombra alrededor del botón central (dentro de los pétalos)
+    ctx.fillStyle = 'rgba(92, 54, 6, 0.45)';
+    ctx.beginPath();
+    ctx.arc(radio * 0.04, radio * 0.06, radio * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#b45309';
     ctx.beginPath();
     ctx.arc(0, 0, radio * 0.34, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = centroColor;
     ctx.beginPath();
-    ctx.arc(-radio * 0.04, -radio * 0.04, radio * 0.24, 0, Math.PI * 2);
+    ctx.arc(-radio * 0.05, -radio * 0.05, radio * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 224, 0.55)';
+    ctx.beginPath();
+    ctx.arc(-radio * 0.10, -radio * 0.10, radio * 0.10, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -611,13 +664,41 @@
   function dibujarAmapola(ctx, cx, cy, radio, petOscuro, petVivo) {
     ctx.save();
     ctx.translate(cx, cy);
+    // Sombra proyectada solo sobre follaje y tallos traseros (sin halo en el aire)
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'rgba(12, 24, 10, 0.46)';
+    ctx.beginPath();
+    ctx.arc(radio * 0.16, radio * 0.26, radio * 0.98, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.35;
+      const px = Math.cos(a) * radio * 0.42;
+      const py = Math.sin(a) * radio * 0.42;
       ctx.fillStyle = i % 2 === 0 ? petOscuro : petVivo;
       ctx.beginPath();
-      ctx.ellipse(Math.cos(a) * radio * 0.42, Math.sin(a) * radio * 0.42, radio * 0.58, radio * 0.48, a, 0, Math.PI * 2);
+      ctx.ellipse(px, py, radio * 0.58, radio * 0.48, a, 0, Math.PI * 2);
       ctx.fill();
+      // Sombreado interno del cáliz en el pétalo inferior y brillo en el superior
+      if (py > 0) {
+        ctx.fillStyle = 'rgba(65, 8, 16, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(px * 0.92, py * 1.02, radio * 0.50, radio * 0.38, a, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(255, 210, 200, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(px * 1.04, py * 1.04, radio * 0.36, radio * 0.24, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    // Profundidad alrededor del núcleo oscuro
+    ctx.fillStyle = 'rgba(42, 6, 12, 0.52)';
+    ctx.beginPath();
+    ctx.arc(radio * 0.04, radio * 0.05, radio * 0.38, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#1f1618';
     ctx.beginPath();
     ctx.arc(0, 0, radio * 0.28, 0, Math.PI * 2);
@@ -633,10 +714,25 @@
   }
 
   function dibujarEspigaLavanda(ctx, cx, cy, alto, cOscuro, cClaro) {
+    // Sombra suave solo sobre follaje/tallos existentes
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = 'rgba(12, 22, 14, 0.40)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 2.4, cy - alto * 0.45, 6.8, alto * 0.54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     for (let i = 0; i < 8; i++) {
       const t = i / 7;
       const y = cy - t * alto;
       const r = 4.2 + (1 - Math.abs(t - 0.4) * 0.8) * 3.4;
+      // Base sombreada opaca en tono profundo para cada par de florecillas
+      ctx.fillStyle = '#2e1654';
+      ctx.beginPath();
+      ctx.ellipse(cx - 2.0, y + 1.5, r * 0.52, r * 0.76, -0.32, 0, Math.PI * 2);
+      ctx.ellipse(cx + 3.0, y + 0.2, r * 0.52, r * 0.76, 0.32, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = i % 2 === 0 ? cOscuro : cClaro;
       ctx.beginPath();
       ctx.ellipse(cx - 2.6, y, r * 0.55, r * 0.82, -0.32, 0, Math.PI * 2);
@@ -649,14 +745,28 @@
     const base = y0 + s - 2;
     const midX = x0 + s * 0.5;
     const paletas = [
-      { b: '#2b5822', m: '#4f8f32', p: '#91c94c', sp: '#b4dd6e' },
-      { b: '#3c6224', m: '#699937', p: '#b7cf58', sp: '#ded276' },
-      { b: '#265224', m: '#44822e', p: '#7fc24b', sp: '#f4f1d0' },
-      { b: '#787e62', m: '#a6ad8a', p: '#d7dcc2', sp: '#ecefdc' }
+      { s: '#163313', b: '#254f1d', m: '#4f8f32', p: '#91c94c', sp: '#b4dd6e' },
+      { s: '#203b14', b: '#35581f', m: '#699937', p: '#b7cf58', sp: '#ded276' },
+      { s: '#143014', b: '#224920', m: '#44822e', p: '#7fc24b', sp: '#f4f1d0' },
+      { s: '#454a37', b: '#686e54', m: '#a6ad8a', p: '#d7dcc2', sp: '#ecefdc' }
     ];
     const pal = paletas[idx];
-    const nHojas = idx === 1 ? 18 : 22;
 
+    // Capa trasera en sombra para dar profundidad interna a la mata
+    const nFondo = idx === 1 ? 12 : 14;
+    for (let i = 0; i < nFondo; i++) {
+      const t = (i + 0.5) / nFondo;
+      const bx = x0 + s * (0.16 + t * 0.68 + (rng() - 0.5) * 0.06);
+      const lean = (t - 0.5) * s * 0.32 + (rng() - 0.5) * s * 0.14;
+      const alto = s * (0.36 + (1 - Math.abs(t - 0.5)) * 0.24 + rng() * 0.16);
+      const tx = Math.max(x0 + 10, Math.min(x0 + s - 10, bx + lean));
+      const ty = Math.max(y0 + 16, base - alto);
+      const cx = bx + lean * 0.38;
+      const cy = base - alto * 0.58;
+      trazarHojaCurva(ctx, bx, base, tx, ty, cx, cy, 8.5 + rng() * 4.5, pal.s, pal.b);
+    }
+
+    const nHojas = idx === 1 ? 18 : 22;
     for (let i = 0; i < nHojas; i++) {
       const t = (i + 0.5) / nHojas;
       const bx = x0 + s * (0.14 + t * 0.72 + (rng() - 0.5) * 0.05);
@@ -667,31 +777,45 @@
       const cx = bx + lean * 0.36;
       const cy = base - alto * 0.58;
       const ancho = idx === 1 ? 6 + rng() * 3.5 : 8 + rng() * 5;
+      // Filo de sombra lateral para separar hojas superpuestas
+      trazarHojaCurva(ctx, bx + 2.2, base, tx + 2.0, ty + 2.2, cx + 2.2, cy + 1.5, ancho * 0.92, pal.s, pal.b);
       const colB = i % 3 === 0 ? pal.b : pal.m;
       const colP = i % 2 === 0 ? pal.p : pal.sp;
       trazarHojaCurva(ctx, bx, base, tx, ty, cx, cy, ancho, colB, colP);
     }
 
     if (idx === 1 || idx === 3) {
-      // Espiguillas finas de gramínea
+      // Espiguillas finas de gramínea con sombra lateral
       for (let k = 0; k < 4; k++) {
         const bx = x0 + s * (0.24 + k * 0.17 + (rng() - 0.5) * 0.04);
         const tx = bx + (k - 1.5) * 14 + (rng() - 0.5) * 10;
         const ty = y0 + 18 + rng() * 26;
+        trazarTalloFino(ctx, bx + 1.5, base, (bx + tx) * 0.5 + 1.5, base - s * 0.46, tx + 1.5, ty + 1, 3.0, pal.s);
         trazarTalloFino(ctx, bx, base, (bx + tx) * 0.5, base - s * 0.46, tx, ty, 3.0, pal.m);
-        ctx.fillStyle = pal.sp;
         for (let g = 0; g < 4; g++) {
+          ctx.fillStyle = pal.b;
+          ctx.beginPath();
+          ctx.ellipse(tx + (g % 2 ? 4.2 : -1.8), ty + g * 6 + 1.4, 3.2, 5.4, (g % 2 ? 0.25 : -0.25), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.sp;
           ctx.beginPath();
           ctx.ellipse(tx + (g % 2 ? 3 : -3), ty + g * 6, 3.2, 5.4, (g % 2 ? 0.25 : -0.25), 0, Math.PI * 2);
           ctx.fill();
         }
       }
     } else if (idx === 2) {
-      // Hojas de trébol de campo y pequeños brotes crema
+      // Hojas de trébol de campo con sombra proyectada solo sobre hojas traseras y pequeños brotes crema
       for (let k = 0; k < 5; k++) {
         const cx = x0 + s * (0.22 + k * 0.14 + (rng() - 0.5) * 0.05);
         const cy = base - s * (0.26 + rng() * 0.24);
-        trazarTalloFino(ctx, cx + (midX - cx) * 0.25, base, cx, cy + 28, cx, cy, 3.4, pal.b);
+        trazarTalloFino(ctx, cx + (midX - cx) * 0.25, base, cx, cy + 28, cx, cy, 3.4, pal.s);
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = 'rgba(10, 26, 10, 0.45)';
+        ctx.beginPath();
+        ctx.arc(cx + 2.5, cy + 4.5, 13.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         for (let j = 0; j < 3; j++) {
           const a = (j / 3) * Math.PI * 2 - 0.4 + rng() * 0.3;
           ctx.fillStyle = j === 1 ? '#87cc52' : '#5aa83c';
@@ -700,6 +824,13 @@
           ctx.fill();
         }
         if (k % 2 === 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-atop';
+          ctx.fillStyle = 'rgba(12, 28, 12, 0.42)';
+          ctx.beginPath();
+          ctx.arc(cx + 5.5, cy - 14, 6.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
           ctx.fillStyle = pal.sp;
           ctx.beginPath();
           ctx.arc(cx + 4, cy - 16, 6.2, 0, Math.PI * 2);
@@ -764,14 +895,28 @@
 
   function pintarCeldaFlores(ctx, x0, y0, s, idx, rng) {
     const base = y0 + s - 2;
-    // Follaje base denso para dar cuerpo cercano y evitar transparencia hueca
+    // Capa trasera en sombra para el corazón del ramillete
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11;
+      const bx = x0 + s * (0.16 + t * 0.68);
+      const alto = s * (0.30 + rng() * 0.24);
+      const lean = (t - 0.5) * s * 0.26 + (rng() - 0.5) * 14;
+      trazarHojaCurva(ctx, bx, base, bx + lean, base - alto, bx + lean * 0.4, base - alto * 0.62, 8.0, '#132d12', '#26511e');
+    }
+    // Follaje base denso iluminado con borde de sombra lateral
     for (let i = 0; i < 16; i++) {
       const t = i / 15;
       const bx = x0 + s * (0.16 + t * 0.68);
       const alto = s * (0.28 + rng() * 0.24);
       const lean = (t - 0.5) * s * 0.28 + (rng() - 0.5) * 14;
+      trazarHojaCurva(ctx, bx + 2.0, base, bx + lean + 1.8, base - alto + 2.0, bx + lean * 0.4 + 2.0, base - alto * 0.65 + 1.4, 6.6, '#163414', '#2c5b22');
       trazarHojaCurva(ctx, bx, base, bx + lean, base - alto, bx + lean * 0.4, base - alto * 0.65, 7.2, '#285622', '#5ea136');
     }
+
+    const trazarTalloConSombra = (bx, fx, fy, color) => {
+      trazarTalloFino(ctx, bx + 1.8, base, (bx + fx) * 0.5 + 1.8, (base + fy) * 0.5 + 1.2, fx + 1.6, fy + 1.5, 4.2, '#173414');
+      trazarTalloFino(ctx, bx, base, (bx + fx) * 0.5, (base + fy) * 0.5, fx, fy, 3.8, color);
+    };
 
     if (idx === 0) {
       // Margaritas blancas y botones de oro
@@ -788,7 +933,7 @@
         const fx = x0 + s * f.x;
         const fy = y0 + s * f.y;
         const bx = x0 + s * (0.5 + (f.x - 0.5) * 0.55);
-        trazarTalloFino(ctx, bx, base, (bx + fx) * 0.5, (base + fy) * 0.5, fx, fy, 4.0, '#3a7228');
+        trazarTalloConSombra(bx, fx, fy, '#3a7228');
         if (f.tipo === 'margarita') dibujarMargarita(ctx, fx, fy, f.r, '#f8fafc', '#facc15');
         else dibujarMargarita(ctx, fx, fy, f.r, '#fde047', '#d97706');
       });
@@ -806,7 +951,7 @@
         const fx = x0 + s * f.x;
         const fy = y0 + s * f.y;
         const bx = x0 + s * (0.5 + (f.x - 0.5) * 0.52);
-        trazarTalloFino(ctx, bx, base, (bx + fx) * 0.5, (base + fy) * 0.5, fx, fy, 4.0, '#3f7629');
+        trazarTalloConSombra(bx, fx, fy, '#3f7629');
         if (k === 4) dibujarMargarita(ctx, fx, fy, 13, '#fef08a', '#ea580c');
         else dibujarAmapola(ctx, fx, fy, f.r, '#b91c1c', '#ef4444');
       });
@@ -817,7 +962,7 @@
         const fx = x0 + s * (0.21 + t * 0.58 + (rng() - 0.5) * 0.04);
         const fy = y0 + s * (0.34 + Math.abs(t - 0.5) * 0.22);
         const bx = x0 + s * (0.5 + (t - 0.5) * 0.38);
-        trazarTalloFino(ctx, bx, base, (bx + fx) * 0.5, (base + fy) * 0.5, fx, fy, 3.8, '#3f6f3b');
+        trazarTalloConSombra(bx, fx, fy, '#3f6f3b');
         if (i % 2 === 0) dibujarEspigaLavanda(ctx, fx, fy, s * 0.22, '#6d28d9', '#a78bfa');
         else dibujarEspigaLavanda(ctx, fx, fy, s * 0.19, '#1d4ed8', '#60a5fa');
       }
@@ -839,7 +984,7 @@
         const fx = x0 + s * f.x;
         const fy = y0 + s * f.y;
         const bx = x0 + s * (0.5 + (f.x - 0.5) * 0.55);
-        trazarTalloFino(ctx, bx, base, (bx + fx) * 0.5, (base + fy) * 0.5, fx, fy, 4.0, '#3a7228');
+        trazarTalloConSombra(bx, fx, fy, '#3a7228');
         if (f.kind === 'amapola') dibujarAmapola(ctx, fx, fy, f.r, '#be123c', '#f43f5e');
         else if (f.kind === 'margarita') dibujarMargarita(ctx, fx, fy, f.r, '#f8fafc', '#f59e0b');
         else if (f.kind === 'oro') dibujarMargarita(ctx, fx, fy, f.r, '#facc15', '#b45309');
@@ -853,19 +998,19 @@
   function pintarCeldaHierbaAlta(ctx, x0, y0, s, idx, rng) {
     const base = y0 + s - 2;
     const paletas = [
-      { b: '#1d4619', m: '#3c7a26', p: '#7fc246', sp: '#b7df68' },
-      { b: '#2b521f', m: '#568d2e', p: '#a4d354', sp: '#dce078' },
-      { b: '#1a4220', m: '#367432', p: '#73bc52', sp: '#cee38c' },
-      { b: '#254c1c', m: '#4b862c', p: '#91c94c', sp: '#d2e27a' }
+      { s: '#112c0f', b: '#1d4619', m: '#3c7a26', p: '#7fc246', sp: '#b7df68' },
+      { s: '#193512', b: '#2b521f', m: '#568d2e', p: '#a4d354', sp: '#dce078' },
+      { s: '#0f2b14', b: '#1a4220', m: '#367432', p: '#73bc52', sp: '#cee38c' },
+      { s: '#153111', b: '#254c1c', m: '#4b862c', p: '#91c94c', sp: '#d2e27a' }
     ];
     const pal = paletas[idx & 3];
-    // Relleno basal frondoso para que el pie del herbazal no parezca hueco
-    for (let i = 0; i < 14; i++) {
-      const t = i / 13;
+    // Relleno basal frondoso en sombra para dar volumen y profundidad al pie del herbazal
+    for (let i = 0; i < 16; i++) {
+      const t = i / 15;
       const bx = x0 + s * (0.14 + t * 0.72);
-      const alto = s * (0.28 + rng() * 0.20);
-      const lean = (t - 0.5) * s * 0.24 + (rng() - 0.5) * 14;
-      trazarHojaCurva(ctx, bx, base, bx + lean, base - alto, bx + lean * 0.4, base - alto * 0.62, 8.2, pal.b, pal.m);
+      const alto = s * (0.30 + rng() * 0.24);
+      const lean = (t - 0.5) * s * 0.26 + (rng() - 0.5) * 14;
+      trazarHojaCurva(ctx, bx, base, bx + lean, base - alto, bx + lean * 0.4, base - alto * 0.62, 8.6, pal.s, pal.b);
     }
 
     // 30-34 briznas altas arqueadas cubriendo hasta 82-96 % de la celda (~1 m real)
@@ -977,6 +1122,135 @@
     }
   }
 
+  function pintarCeldaJuncos(ctx, x0, y0, s, idx, rng) {
+    const base = y0 + s - 2;
+    const paletas = [
+      { b: '#18331c', m: '#2e592a', p: '#5b8a42', seco: '#8d7a47', espB: '#3b2112', espM: '#5c341b', espH: '#845230', plum: '#c7b58a' },
+      { b: '#1e381f', m: '#3c6630', p: '#70984c', seco: '#a58c52', espB: '#472815', espM: '#6e3f20', espH: '#996238', plum: '#d8c79d' },
+      { b: '#153624', m: '#2a6239', p: '#549656', seco: '#7c7f49', espB: '#3e2d15', espM: '#61431e', espH: '#886534', plum: '#bfb68b' },
+      { b: '#172e19', m: '#305428', p: '#60863e', seco: '#917642', espB: '#331c0f', espM: '#542d16', espH: '#7c4828', plum: '#c4ae7d' }
+    ];
+    const pal = paletas[idx & 3];
+
+    // 1) Hojas acintadas largas (anea / Typha) abriéndose en abanico desde la base húmeda
+    const nHojas = idx === 3 ? 28 : 22;
+    for (let i = 0; i < nHojas; i++) {
+      const f = i / Math.max(1, nHojas - 1);
+      const bx = x0 + s * (0.16 + f * 0.68 + (rng() - 0.5) * 0.05);
+      const esSeca = rng() < (idx === 1 ? 0.24 : 0.14);
+      const alto = s * (0.48 + (1 - Math.abs(f - 0.5) * 1.1) * 0.34 + rng() * 0.15);
+      const lean = (f - 0.5) * s * (0.58 + rng() * 0.26) + (rng() - 0.5) * 16;
+      const tx = Math.max(x0 + 8, Math.min(x0 + s - 8, bx + lean));
+      const ty = Math.max(y0 + 10, base - alto);
+      const cx = bx + lean * 0.32;
+      const cy = base - alto * 0.64;
+      const ancho = 4.2 + rng() * 3.4;
+      trazarHojaCurva(ctx, bx, base, tx, ty, cx, cy, ancho, esSeca ? '#4f4627' : pal.b, esSeca ? pal.seco : (i % 2 === 0 ? pal.p : pal.m));
+    }
+
+    // 2) Tallos cilíndricos de junco fino (Juncus) erguidos y esbeltos
+    const nTallos = idx === 2 ? 18 : 13;
+    for (let i = 0; i < nTallos; i++) {
+      const f = i / Math.max(1, nTallos - 1);
+      const bx = x0 + s * (0.20 + f * 0.60 + (rng() - 0.5) * 0.05);
+      const alto = s * (0.62 + rng() * 0.30);
+      const lean = (f - 0.5) * s * 0.30 + (rng() - 0.5) * 14;
+      const tx = Math.max(x0 + 10, Math.min(x0 + s - 10, bx + lean));
+      const ty = Math.max(y0 + 8, base - alto);
+      const cx = bx + lean * 0.38;
+      const cy = base - alto * 0.56;
+      const grosor = 2.0 + rng() * 1.5;
+      trazarTalloFino(ctx, bx, base, cx, cy, tx, ty, grosor, i % 3 === 0 ? pal.b : pal.m);
+      trazarTalloFino(ctx, bx + 0.7, base, cx + 0.6, cy, tx + 0.5, ty, grosor * 0.42, pal.p);
+    }
+
+    // 3) Espadañas (cabezuelas aterciopeladas marrones de Typha) en celdas 0, 2 y 3, o plumachos en carrizal (1)
+    if (idx === 1) {
+      // Carrizal de ribera con panículas plumosas doradas
+      for (let k = 0; k < 7; k++) {
+        const f = k / 6;
+        const bx = x0 + s * (0.22 + f * 0.56 + (rng() - 0.5) * 0.04);
+        const alto = s * (0.76 + (1 - Math.abs(f - 0.5) * 1.3) * 0.16 + rng() * 0.06);
+        const lean = (f - 0.5) * s * 0.24 + (rng() - 0.5) * 12;
+        const tx = Math.max(x0 + 14, Math.min(x0 + s - 14, bx + lean));
+        const ty = Math.max(y0 + 12, base - alto);
+        const cx = bx + lean * 0.35;
+        const cy = base - alto * 0.55;
+        trazarTalloFino(ctx, bx, base, cx, cy, tx, ty, 3.0, pal.m);
+        for (let g = 0; g < 11; g++) {
+          const u = g / 10;
+          const px = tx + (g % 2 ? 1 : -1) * (2.5 + Math.sin(u * Math.PI) * 5.2) + (rng() - 0.5) * 2.4;
+          const py = ty + u * 28;
+          ctx.fillStyle = g < 4 ? pal.plum : pal.seco;
+          ctx.beginPath();
+          ctx.ellipse(px, py, 2.8 + (1 - u) * 1.8, 5.2, g % 2 ? 0.32 : -0.32, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      const nEsp = idx === 3 ? 6 : idx === 0 ? 5 : 3;
+      for (let k = 0; k < nEsp; k++) {
+        const f = nEsp === 1 ? 0.5 : k / (nEsp - 1);
+        const bx = x0 + s * (0.22 + f * 0.56 + (rng() - 0.5) * 0.05);
+        const alto = s * (0.72 + (1 - Math.abs(f - 0.5) * 1.2) * 0.16 + rng() * 0.08);
+        const lean = (f - 0.5) * s * 0.22 + (rng() - 0.5) * 10;
+        const tx = Math.max(x0 + 14, Math.min(x0 + s - 14, bx + lean));
+        const ty = Math.max(y0 + 14, base - alto);
+        const cx = bx + lean * 0.38;
+        const cy = base - alto * 0.54;
+        // Tallo firme de la espadaña
+        trazarTalloFino(ctx, bx, base, cx, cy, tx, ty, 3.3, pal.b);
+        trazarTalloFino(ctx, bx + 0.8, base, cx + 0.7, cy, tx + 0.6, ty, 1.4, pal.p);
+
+        // Posición y ángulo del puro (espadaña) cerca de la punta del tallo
+        const uC = 0.84;
+        const muC = 1 - uC;
+        const ex = muC * muC * bx + 2 * muC * uC * cx + uC * uC * tx;
+        const ey = muC * muC * base + 2 * muC * uC * cy + uC * uC * ty;
+        const ang = Math.atan2(tx - cx, cy - ty);
+        const largoCigar = 24 + rng() * 10;
+        const radioCigar = 4.6 + rng() * 1.5;
+
+        // Espiga masculina fina que sobresale por encima de la espadaña
+        const sx = ex + Math.sin(ang) * (largoCigar * 0.95);
+        const sy = ey - Math.cos(ang) * (largoCigar * 0.95);
+        ctx.strokeStyle = pal.seco;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        // Cilindro aterciopelado marrón con volumen (sombra + cuerpo + brillo lateral)
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.rotate(ang);
+        ctx.fillStyle = pal.espB;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radioCigar, largoCigar * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.espM;
+        ctx.beginPath();
+        ctx.ellipse(-radioCigar * 0.14, -1, radioCigar * 0.76, largoCigar * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.espH;
+        ctx.beginPath();
+        ctx.ellipse(-radioCigar * 0.34, -2, radioCigar * 0.32, largoCigar * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 4) Brotes densos y oscuros en el pie para anclar el juncal a la orilla o al agua
+    for (let k = 0; k < 14; k++) {
+      const t = k / 13;
+      const bx = x0 + s * (0.14 + t * 0.72);
+      const alto = s * (0.16 + rng() * 0.18);
+      const lean = (t - 0.5) * s * 0.28 + (rng() - 0.5) * 14;
+      trazarHojaCurva(ctx, bx, base, bx + lean, base - alto, bx + lean * 0.42, base - alto * 0.62, 4.4, '#132615', pal.b);
+    }
+  }
+
   // Genera un lienzo HTML5 Canvas 2×2 (4 celdas botánicas) para el tipo indicado
   function crearAtlasCanvas(tipo, tam = 512) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
@@ -988,7 +1262,7 @@
     if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, tam, tam);
 
     const cell = Math.floor(tam / 2);
-    const seedBase = tipo === 'trigo' ? 4019 : tipo === 'flores' ? 7919 : tipo === 'hierbaAlta' ? 9137 : tipo === 'bambu' ? 12457 : 1307;
+    const seedBase = tipo === 'trigo' ? 4019 : tipo === 'flores' ? 7919 : tipo === 'hierbaAlta' ? 9137 : tipo === 'bambu' ? 12457 : tipo === 'juncos' ? 15823 : 1307;
 
     for (let idx = 0; idx < 4; idx++) {
       const gx = idx & 1;
@@ -1008,7 +1282,10 @@
       else if (tipo === 'flores') pintarCeldaFlores(ctx, x0, y0, cell, idx, rng);
       else if (tipo === 'hierbaAlta') pintarCeldaHierbaAlta(ctx, x0, y0, cell, idx, rng);
       else if (tipo === 'bambu') pintarCeldaBambu(ctx, x0, y0, cell, idx, rng);
+      else if (tipo === 'juncos') pintarCeldaJuncos(ctx, x0, y0, cell, idx, rng);
       else pintarCeldaHierba(ctx, x0, y0, cell, idx, rng);
+      // Oclusión ambiental en la base de cada plantilla antes de dilatar bordes alfa
+      aplicarSombraBaseCelda(ctx, x0, y0, cell, tipo === 'trigo' ? 0.42 : 0.58);
       if (ctx.restore) ctx.restore();
     }
 
@@ -1179,7 +1456,7 @@
     const esLejana = !!(opts && opts.esLejana);
     const tex = (opts && opts.texCompartida) ? opts.texCompartida : crearTexturaAtlas(THREE, meta.id === 'camino' ? 'hierba' : meta.id, renderer, meta.tam);
     let geo;
-    if (meta.id === 'bambu' && !esLejana) {
+    if ((meta.id === 'bambu' || meta.id === 'juncos') && !esLejana) {
       geo = crearGeometriaBambuTupido(THREE, meta.anchoBase, meta.altoBase, maxInstancias);
     } else if (esLejana) {
       geo = crearGeometriaMataLejana(THREE, meta.anchoBase * 1.85, meta.altoBase * 1.15, maxInstancias);
@@ -1188,7 +1465,7 @@
     } else {
       geo = crearGeometriaMataAtlas(THREE, meta.anchoBase, meta.altoBase, maxInstancias);
     }
-    const alphaTest = opts.alphaTest != null ? opts.alphaTest : (esLejana ? 0.30 : (meta.id === 'bambu' ? 0.32 : 0.34));
+    const alphaTest = opts.alphaTest != null ? opts.alphaTest : (esLejana ? 0.30 : (meta.id === 'bambu' || meta.id === 'juncos' ? 0.32 : 0.34));
     const mat = new THREE.MeshLambertMaterial({
       map: tex,
       vertexColors: true,
@@ -1199,6 +1476,11 @@
     const altoUniform = esLejana ? meta.altoBase * 1.15 : meta.altoBase;
     const swayUniform = esLejana ? meta.swayAmp * 1.15 : meta.swayAmp;
     const pushAmp = (opts && opts.pushAmp != null) ? opts.pushAmp : (meta.pushAmp || 0.22);
+    const uTime = terrainU.uTime || { value: 0 };
+    const uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
+    const uSwayAmp = { value: swayUniform };
+    const uSwayFreq = { value: meta.swayFreq };
+    const uAltoBase = { value: altoUniform };
     const uFadeInStart = { value: opts.fadeInStart != null ? opts.fadeInStart : -2.0 };
     const uFadeInEnd = { value: opts.fadeInEnd != null ? opts.fadeInEnd : -1.0 };
     const uFadeStart = { value: opts.fadeStart != null ? opts.fadeStart : (esLejana ? 72.0 : 25.5) };
@@ -1206,16 +1488,50 @@
     const uNubesSombra = terrainU.uNubesSombra || { value: 0 };
     const uEstiloZelda = terrainU.uEstiloZelda || { value: 0 };
 
+    const bloqueDesplazamientoViento = [
+      '#ifdef USE_INSTANCING',
+      'vec4 wPosG = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
+      '#else',
+      'vec4 wPosG = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
+      '#endif',
+      'float dHeroG = length(wPosG.xz - uHeroXZ);',
+      'float inF = smoothstep(uFadeInStart, uFadeInEnd, dHeroG);',
+      'float edgeF = inF * (1.0 - smoothstep(uFadeStart, uFadeEnd, dHeroG));',
+      'transformed.y *= edgeF;',
+      'transformed.xz *= (0.45 + 0.55 * edgeF);',
+      'float hFlex = clamp(position.y / max(0.05, uAltoBase), 0.0, 1.0);',
+      'float bend = hFlex * hFlex * edgeF;',
+      'float ola = sin(uTime * uSwayFreq - wPosG.x * 0.24 - wPosG.z * 0.19);',
+      'float rafaga = cos(uTime * (uSwayFreq * 1.47) + wPosG.x * 0.61 - wPosG.z * 0.47) * 0.35;',
+      'vec2 worldShift = vec2(0.84, 0.54) * ((ola + rafaga) * uSwayAmp * bend);',
+      esLejana ? '' : [
+        'vec2 toG = wPosG.xz - uHeroXZ;',
+        `float pushH = (1.0 - smoothstep(0.20, 1.15, dHeroG)) * ${Number(pushAmp).toFixed(3)} * bend;`,
+        'worldShift += (toG / max(dHeroG, 0.001)) * pushH;'
+      ].join('\n'),
+      '#ifdef USE_INSTANCING',
+      'vec2 c0 = instanceMatrix[0].xz;',
+      'vec2 c2 = instanceMatrix[2].xz;',
+      'float detXZ = c0.x * c2.y - c2.x * c0.y;',
+      'if (abs(detXZ) > 0.0001) {',
+      '\ttransformed.x += (worldShift.x * c2.y - worldShift.y * c2.x) / detXZ;',
+      '\ttransformed.z += (c0.x * worldShift.y - c0.y * worldShift.x) / detXZ;',
+      '}',
+      '#else',
+      'transformed.xz += worldShift;',
+      '#endif'
+    ].filter(Boolean).join('\n');
+
     mat.userData = Object.assign(mat.userData || {}, {
       fadeUniforms: { uFadeInStart, uFadeInEnd, uFadeStart, uFadeEnd }
     });
-    mat.customProgramCacheKey = () => 'pradera-atlas-v3-' + meta.id + (esLejana ? '-far' : '-near');
+    mat.customProgramCacheKey = () => 'pradera-atlas-v4-' + meta.id + (esLejana ? '-far' : '-near');
     mat.onBeforeCompile = shader => {
-      shader.uniforms.uTime = terrainU.uTime || { value: 0 };
-      shader.uniforms.uHeroXZ = terrainU.uHeroXZ || { value: new THREE.Vector2(0, 0) };
-      shader.uniforms.uSwayAmp = { value: swayUniform };
-      shader.uniforms.uSwayFreq = { value: meta.swayFreq };
-      shader.uniforms.uAltoBase = { value: altoUniform };
+      shader.uniforms.uTime = uTime;
+      shader.uniforms.uHeroXZ = uHeroXZ;
+      shader.uniforms.uSwayAmp = uSwayAmp;
+      shader.uniforms.uSwayFreq = uSwayFreq;
+      shader.uniforms.uAltoBase = uAltoBase;
       shader.uniforms.uFadeInStart = uFadeInStart;
       shader.uniforms.uFadeInEnd = uFadeInEnd;
       shader.uniforms.uFadeStart = uFadeStart;
@@ -1238,6 +1554,7 @@
           'uniform float uNubesSombra;',
           'attribute vec2 aCell;',
           'varying float vNubeSombra;',
+          'varying float vAlturaNorm;',
           'float praderaRuido(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453); float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453); float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }'
         ].join('\n'))
         .replace('#include <uv_vertex>', [
@@ -1248,42 +1565,24 @@
         ].join('\n'))
         .replace('#include <begin_vertex>', [
           '#include <begin_vertex>',
-          'vec4 wPosG = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
-          'float dHeroG = length(wPosG.xz - uHeroXZ);',
-          'float inF = smoothstep(uFadeInStart, uFadeInEnd, dHeroG);',
-          'float edgeF = inF * (1.0 - smoothstep(uFadeStart, uFadeEnd, dHeroG));',
-          'transformed.y *= edgeF;',
-          'transformed.xz *= (0.45 + 0.55 * edgeF);',
+          bloqueDesplazamientoViento,
+          'vAlturaNorm = hFlex;',
           'float pN1 = praderaRuido(wPosG.xz * 0.0036 + vec2(uTime * 0.016, uTime * 0.009));',
           'float pN2 = praderaRuido(wPosG.xz * 0.0085 - vec2(uTime * 0.011, -uTime * 0.007));',
-          'vNubeSombra = smoothstep(0.46, 0.78, pN1 * 0.72 + pN2 * 0.28) * uNubesSombra;',
-          'float hFlex = clamp(position.y / max(0.05, uAltoBase), 0.0, 1.0);',
-          'float bend = hFlex * hFlex * edgeF;',
-          'float ola = sin(uTime * uSwayFreq - wPosG.x * 0.24 - wPosG.z * 0.19);',
-          'float rafaga = cos(uTime * (uSwayFreq * 1.47) + wPosG.x * 0.61 - wPosG.z * 0.47) * 0.35;',
-          'vec2 worldShift = vec2(0.84, 0.54) * ((ola + rafaga) * uSwayAmp * bend);',
-          esLejana ? '' : [
-            'vec2 toG = wPosG.xz - uHeroXZ;',
-            `float pushH = (1.0 - smoothstep(0.20, 1.15, dHeroG)) * ${Number(pushAmp).toFixed(3)} * bend;`,
-            'worldShift += (toG / max(dHeroG, 0.001)) * pushH;'
-          ].join('\n'),
-          'vec2 c0 = instanceMatrix[0].xz;',
-          'vec2 c2 = instanceMatrix[2].xz;',
-          'float detXZ = c0.x * c2.y - c2.x * c0.y;',
-          'if (abs(detXZ) > 0.0001) {',
-          '\ttransformed.x += (worldShift.x * c2.y - worldShift.y * c2.x) / detXZ;',
-          '\ttransformed.z += (c0.x * worldShift.y - c0.y * worldShift.x) / detXZ;',
-          '}'
-        ].filter(Boolean).join('\n'));
+          'vNubeSombra = smoothstep(0.46, 0.78, pN1 * 0.72 + pN2 * 0.28) * uNubesSombra;'
+        ].join('\n'));
 
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', [
           '#include <common>',
           'uniform float uEstiloZelda;',
-          'varying float vNubeSombra;'
+          'varying float vNubeSombra;',
+          'varying float vAlturaNorm;'
         ].join('\n'))
         .replace('#include <color_fragment>', [
           '#include <color_fragment>',
+          // Oclusión de contacto suave en el pie de cada mata para asentar la vegetación sobre el terreno
+          'diffuseColor.rgb *= mix(0.72, 1.04, smoothstep(0.0, 0.40, vAlturaNorm));',
           'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.74, 0.80, 0.90), clamp(vNubeSombra, 0.0, 0.85));',
           'if (uEstiloZelda > 0.01) {',
           '\tfloat lZ = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));',
@@ -1298,6 +1597,54 @@
     };
 
     const mesh = new THREE.InstancedMesh(geo, mat, maxInstancias);
+    // Material de profundidad animado con alphaTest para proyectar sombras reales de briznas, flores y juncos
+    if (!esLejana && typeof THREE.MeshDepthMaterial === 'function') {
+      const depthMat = new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: tex,
+        alphaTest: Math.max(0.24, alphaTest - 0.04),
+        side: THREE.DoubleSide
+      });
+      depthMat.customProgramCacheKey = () => 'pradera-depth-v1-' + meta.id;
+      depthMat.onBeforeCompile = shader => {
+        shader.uniforms.uTime = uTime;
+        shader.uniforms.uHeroXZ = uHeroXZ;
+        shader.uniforms.uSwayAmp = uSwayAmp;
+        shader.uniforms.uSwayFreq = uSwayFreq;
+        shader.uniforms.uAltoBase = uAltoBase;
+        shader.uniforms.uFadeInStart = uFadeInStart;
+        shader.uniforms.uFadeInEnd = uFadeInEnd;
+        shader.uniforms.uFadeStart = uFadeStart;
+        shader.uniforms.uFadeEnd = uFadeEnd;
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', [
+            '#include <common>',
+            'uniform float uTime;',
+            'uniform vec2 uHeroXZ;',
+            'uniform float uSwayAmp;',
+            'uniform float uSwayFreq;',
+            'uniform float uAltoBase;',
+            'uniform float uFadeInStart;',
+            'uniform float uFadeInEnd;',
+            'uniform float uFadeStart;',
+            'uniform float uFadeEnd;',
+            'attribute vec2 aCell;'
+          ].join('\n'))
+          .replace('#include <uv_vertex>', [
+            '#include <uv_vertex>',
+            '#ifdef USE_MAP',
+            '\tvMapUv = aCell * 0.5 + vec2(0.008) + vMapUv * 0.484;',
+            '#endif'
+          ].join('\n'))
+          .replace('#include <begin_vertex>', [
+            '#include <begin_vertex>',
+            bloqueDesplazamientoViento
+          ].join('\n'));
+      };
+      mesh.customDepthMaterial = depthMat;
+    }
+
     // Pre-inicializar instanceColor evita recompilar shaders al usar setColorAt más tarde
     if (typeof mesh.setColorAt === 'function' && typeof THREE.Color === 'function') {
       mesh.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -1305,9 +1652,9 @@
     mesh.name = (esLejana ? 'PraderaAtlasLejos_' : 'PraderaAtlas_') + meta.id;
     mesh.frustumCulled = false;
     mesh.receiveShadow = !esLejana;
-    mesh.castShadow = false;
+    mesh.castShadow = !esLejana && (opts.castShadow !== false);
     mesh.userData = Object.assign(mesh.userData || {}, {
-      sinSombra: true,
+      sinSombra: esLejana,
       atlasTipo: meta.id,
       atlasTex: tex,
       esLejana

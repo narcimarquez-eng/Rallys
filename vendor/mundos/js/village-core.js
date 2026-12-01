@@ -1,4 +1,5 @@
 (function () {
+  const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
   "use strict";
 
     // --- 1. GENERADOR PSEUDOALEATORIO REPRODUCIBLE (MULBERRY32) ---
@@ -290,7 +291,7 @@
       promesasCargaPuentes[id] = new Promise(resolve => {
         try {
           const loader = new GLTFLoaderClass();
-          loader.load(meta.path, gltf => {
+          loader.load(rutaMundos(meta.path), gltf => {
             if (gltf && gltf.scene) {
               gltf.scene.traverse(obj => {
                 if (obj.isMesh) {
@@ -471,7 +472,7 @@
           }
 
           function cargarPorRed() {
-            loader.load(ruta, gltf => {
+            loader.load(rutaMundos(ruta), gltf => {
               if (gltf && gltf.scene) {
                 cachePuestosGLB[ruta] = gltf.scene;
                 resolve(gltf.scene);
@@ -504,7 +505,7 @@
         tex.magFilter = THREE.LinearFilter;
         tex.anisotropy = 4;
         img.onload = () => { tex.needsUpdate = true; };
-        img.src = url;
+        img.src = rutaMundos(url);
         treeMat['tex:' + nombre] = tex;
       }
       return treeMat['tex:' + nombre];
@@ -1494,7 +1495,7 @@
     if (typeof document !== 'undefined' && typeof THREE !== 'undefined' && THREE.TextureLoader) {
       try {
         const loader = new THREE.TextureLoader();
-        const normLoaded = loader.load('assets/agua/waternormals.jpg', () => {
+        const normLoaded = loader.load(rutaMundos('assets/agua/waternormals.jpg'), () => {
           normLoaded.wrapS = normLoaded.wrapT = THREE.RepeatWrapping;
           if (THREE.NoColorSpace) normLoaded.colorSpace = THREE.NoColorSpace;
           waterNormTex = normLoaded;
@@ -1503,7 +1504,7 @@
         if (THREE.NoColorSpace) normLoaded.colorSpace = THREE.NoColorSpace;
         waterNormTex = normLoaded;
 
-        const detLoaded = loader.load('assets/texturas/agua/t03.jpg', () => {
+        const detLoaded = loader.load(rutaMundos('assets/texturas/agua/t03.jpg'), () => {
           detLoaded.wrapS = detLoaded.wrapT = THREE.RepeatWrapping;
           if (THREE.SRGBColorSpace) detLoaded.colorSpace = THREE.SRGBColorSpace;
           waterDetTex = detLoaded;
@@ -1616,7 +1617,7 @@
       if (!entry) return matAtlas;
       let tex = streetTexCache.get(texId);
       if (!tex && typeof THREE !== 'undefined' && THREE.TextureLoader) {
-        tex = new THREE.TextureLoader().load(entry.path);
+        tex = new THREE.TextureLoader().load(rutaMundos(entry.path));
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
@@ -1687,7 +1688,7 @@
       if (!entry) return matFoliage;
       let tex = hedgeTexCache.get(texId);
       if (!tex && typeof THREE !== 'undefined' && THREE.TextureLoader) {
-        tex = new THREE.TextureLoader().load(entry.path, t => { t.needsUpdate = true; });
+        tex = new THREE.TextureLoader().load(rutaMundos(entry.path), t => { t.needsUpdate = true; });
         tex.wrapS = THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
         if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
@@ -1714,7 +1715,7 @@
       if (!entry) return null;
       let tex = null;
       if (typeof THREE !== 'undefined' && THREE.TextureLoader) {
-        tex = new THREE.TextureLoader().load(entry.path, t => { t.needsUpdate = true; });
+        tex = new THREE.TextureLoader().load(rutaMundos(entry.path), t => { t.needsUpdate = true; });
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
@@ -1769,7 +1770,7 @@
       if (!entry) return matAtlas;
       let tex = stoneTexCache.get(id);
       if (!tex && typeof THREE !== 'undefined' && THREE.TextureLoader) {
-        tex = new THREE.TextureLoader().load(entry.path, t => { t.needsUpdate = true; });
+        tex = new THREE.TextureLoader().load(rutaMundos(entry.path), t => { t.needsUpdate = true; });
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;

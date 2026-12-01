@@ -30,12 +30,13 @@
   let texCache = null, matCache = null;
   const fotoCache = new Map();
   const matVarCache = new Map();
+const rutaMundos = r => (typeof r === 'string' && r && !/^([a-z][a-z0-9+.-]*:|\/)/i.test(r) ? (globalThis.MUNDOS_BASE || '') : '') + r; // MUNDOS_BASE: carpeta de esta copia (p. ej. 'vendor/mundos/')
 
   function cargarFoto(THREE, ruta) {
     if (!ruta) return null;
     if (fotoCache.has(ruta)) return fotoCache.get(ruta);
     if (typeof document === 'undefined' || !THREE || !THREE.TextureLoader) return null;
-    const t = new THREE.TextureLoader().load(ruta, tex => { tex.needsUpdate = true; });
+    const t = new THREE.TextureLoader().load(rutaMundos(ruta), tex => { tex.needsUpdate = true; });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;

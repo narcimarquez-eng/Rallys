@@ -1,6 +1,6 @@
-Copia de Mundos- (https://github.com/narcimarquez-eng/Mundos-) hecha con tools/actualizar-mundos.sh
-Fecha: 2026-11-28T13:48Z
-Commit: eb04a4e07710c681989e8c506158623209543024
-Rama: claude/world-generator-viewer-kk0hn3
-Último cambio: Etapa «Cañón de los Riscos», formas de relieve para circuitos, luz del cielo y sombras de nubes
-No edites estos archivos aquí: los cambios se hacen en Mundos- y se vuelven a copiar.
+Copia de https://github.com/narcimarquez-eng/Mundos-nuevos hecha con tools/actualizar-mundos.sh
+Fecha: 2026-12-01T22:03Z
+Commit: 3de86a128584d6d10a648d39b35cc8f66016bfb4
+Rama: ccr-c3ab9297-1kbtuo
+Último cambio: feat: add project infrastructure and base modules
+No edites estos archivos aquí: los cambios se hacen en Mundos-nuevos y se vuelven a copiar.
