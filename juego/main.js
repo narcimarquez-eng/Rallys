@@ -17,6 +17,7 @@ import { Sonido } from './sonido.js';
 import { Particulas } from './particulas.js';
 import { Marcas, anchoNeumatico } from './marcas.js';
 import { Tiempo, TIEMPOS } from './tiempo.js';
+import { registrarCircuitosRallys } from './circuitos.js';
 import { LucesCoche, lucesAutomaticas, MODOS_LUCES } from './luces.js';
 import { generarCoche, cocheDelCreador, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
@@ -24,7 +25,7 @@ import { Rival, ESTADO, FASE, COLORES, ordenar } from './rivales.js';
 import { ponerPegatinas } from './pegatinas.js';
 import { Publico } from './publico.js';
 
-const E = window.Escenario, A = window.Almacen;
+const E = registrarCircuitosRallys(window.Escenario), A = window.Almacen; // (+ los circuitos de Rallys: dunas, islas, delta…)
 const $ = id => document.getElementById(id);
 const DEG = Math.PI / 180;
 const RAIZ = new URL('../', import.meta.url); // carpeta del juego (la página tiene <base> en vendor/mundos)
@@ -97,10 +98,41 @@ async function cargarIndices() {
   // Coches generados con el creador de Hacer coches que se han quedado en el garaje (semilla, ficha y foto: el coche en
   // 3D se vuelve a construir con la semilla al correr)
   for (const g of prefs.garaje || []) if (g && g.semilla && g.ficha) indiceCoches.push(Object.assign(entradaGenerado(g.semilla, g.ficha, g.foto), { guardado: true }));
+  // Circuitos aleatorios guardados (solo su tema y su semilla: el circuito se vuelve a generar igual)
+  for (const id of prefs.circuitos || []) { const s = entradaAzar(id); if (s) indiceEsc.push(Object.assign(s, { guardado: true })); }
   // Escenarios guardados en el Creador (si el juego está publicado en el mismo sitio que Mundos-, comparten el almacén)
   let guardados = [];
   try { guardados = await Promise.race([A.listar(), new Promise(ok => setTimeout(() => ok([]), 1500))]); } catch (e) { guardados = []; }
   for (const g of guardados) indiceEsc.push({ id: 'almacen:' + g.id, nombre: g.nombre, desc: 'Guardado en el Creador de Escenarios · ' + (g.tam || '?') + ' m', icono: '💾', almacen: g.id });
+}
+
+// ---- Circuitos aleatorios (juego/circuitos.js): «azar:<tema>:<semilla>» ----
+const MAX_CIRCUITOS = 8;
+function entradaAzar(id) {
+  const m = /^azar:([a-z]+):(\d+)$/.exec(id || ''); if (!m || !E.TEMAS_RALLYS[m[1]]) return null;
+  const T = E.TEMAS_RALLYS[m[1]], semilla = +m[2];
+  return { id, nombre: `${T.nombre} ${semilla}`, icono: T.icono, plantilla: 'rallys_' + m[1], semilla, azar: true,
+    desc: `Circuito aleatorio · ${T.desc} (semilla ${semilla})` };
+}
+function circuitoAzar() {
+  if (sala && !sala.soyAnfitrion) { aviso('En la sala, el circuito lo elige el anfitrión'); return; }
+  const temas = Object.keys(E.TEMAS_RALLYS), tema = $('sel-tema-azar').value || temas[Math.floor(Math.random() * temas.length)];
+  const s = entradaAzar(`azar:${tema}:${1 + Math.floor(Math.random() * 999998)}`);
+  indiceEsc = indiceEsc.filter(x => !x.azar || x.guardado); // el nuevo sustituye al aleatorio sin guardar
+  indiceEsc.push(s); elegidoEsc = s; prefs.escenario = s.id; guardarPrefs(); pintarMenu();
+  aviso(`${s.icono} Nuevo circuito: ${s.nombre} (se construye al empezar: unos segundos)`, 3500);
+}
+function guardarCircuito(s) {
+  s.guardado = true;
+  prefs.circuitos = [...(prefs.circuitos || []).filter(x => x !== s.id), s.id];
+  while (prefs.circuitos.length > MAX_CIRCUITOS) { const fuera = prefs.circuitos.shift(); if (fuera !== (elegidoEsc && elegidoEsc.id)) indiceEsc = indiceEsc.filter(x => x.id !== fuera); }
+  guardarPrefs(); pintarMenu();
+}
+function quitarCircuito(s) {
+  prefs.circuitos = (prefs.circuitos || []).filter(x => x !== s.id);
+  indiceEsc = indiceEsc.filter(x => x !== s);
+  if (elegidoEsc === s) { elegidoEsc = indiceEsc[0] || null; prefs.escenario = elegidoEsc && elegidoEsc.id; }
+  guardarPrefs(); pintarMenu();
 }
 
 // ---- Coches generados al momento (juego/generador-coche.js) ----
@@ -211,7 +243,9 @@ function pintarMenu() {
   for (const s of indiceEsc) {
     const b = document.createElement('button'); b.className = 'tarjeta' + (elegidoEsc && elegidoEsc.id === s.id ? ' elegida' : '');
     const r = recs[s.id] && recs[s.id].vuelta;
-    b.innerHTML = `<span class="icono">${s.icono || '🏞'}</span><b>${esc_(s.nombre)}</b><small>${esc_(s.desc || '')}</small>${r ? `<small>🏆 Mejor vuelta ${fmt(r.t)}</small>` : ''}`;
+    b.innerHTML = `<span class="icono">${s.icono || '🏞'}</span><b>${esc_(s.nombre)}</b><small>${esc_(s.desc || '')}</small>${r ? `<small>🏆 Mejor vuelta ${fmt(r.t)}</small>` : ''}` +
+      (s.azar ? `<small class="acciones-azar">${s.guardado ? '<span data-a="quitar">🗑 Quitar</span>' : '<span data-a="guardar">⭐ Guardar</span>'}</small>` : '');
+    if (s.azar) b.querySelectorAll('[data-a]').forEach(x => x.onclick = ev => { ev.stopPropagation(); (x.dataset.a === 'guardar' ? guardarCircuito : quitarCircuito)(s); });
     b.onclick = () => {
       if (sala && !sala.soyAnfitrion) { aviso('En la sala, el circuito lo elige el anfitrión'); return; }
       elegidoEsc = s; prefs.escenario = s.id; guardarPrefs(); pintarMenu();
@@ -263,6 +297,7 @@ $('sel-publico').onchange = e => { prefs.publico = e.target.checked; guardarPref
 $('sel-prep').onchange = e => { prefs.prep = e.target.value; guardarPrefs(); pintarMenu(); };
 $('sel-barra').checked = !!prefs.barraFocos;
 $('sel-barra').onchange = e => { prefs.barraFocos = e.target.checked; guardarPrefs(); };
+$('btn-circuito-azar').onclick = () => circuitoAzar();
 $('btn-abrir-esc').onclick = () => $('fichero-esc').click();
 $('fichero-esc').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -1275,7 +1310,10 @@ if (window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').
 // ---------------------------------------------------------------------------
 (async () => {
   await cargarIndices();
-  elegidoEsc = indiceEsc.find(s => s.id === (params.get('escenario') || prefs.escenario)) || indiceEsc[0] || null;
+  // ?escenario=azar:isla:1234 (o la preferencia guardada) → ese circuito aleatorio, aunque no esté guardado
+  const pe0 = params.get('escenario') || prefs.escenario;
+  if (/^azar:/.test(pe0 || '') && !indiceEsc.some(s => s.id === pe0)) { const s = entradaAzar(pe0); if (s) indiceEsc.push(s); }
+  elegidoEsc = indiceEsc.find(s => s.id === pe0) || indiceEsc[0] || null;
   // ?coche=gen:12345 (o la preferencia guardada) → ese coche generado, aunque no esté en el garaje
   const sepC = separarId(params.get('coche') || prefs.coche); // ?coche=retro@wrc → el retro con el kit WRC
   if (sepC.kit) { prefs.prep = sepC.kit; }

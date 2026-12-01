@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import { Pista, SUPERFICIES } from '../juego/pista.js';
+import { registrarCircuitosRallys } from '../juego/circuitos.js';
 import { Coche } from '../juego/coche.js';
 import { Obstaculos } from '../juego/obstaculos.js';
 import { Cronometro } from '../juego/cronometro.js';
@@ -103,10 +105,16 @@ test('el coche choca con una barrera y no la atraviesa', () => {
 
 // Los circuitos diseñados de Mundos- (js/rally-disenado.js): el piloto automático da la vuelta entera a cada uno,
 // pasando los controles en orden, por los puentes por encima y por los vados por el agua, sin quedarse atascado.
-const ED = createRequire(import.meta.url)('../vendor/mundos/js/rally-disenado.js');
-for (const id of Object.keys(ED.CIRCUITOS)) {
+// Y los de Rallys con agua (juego/circuitos.js: dunas, islas y delta), los que salen en el menú.
+const ED = registrarCircuitosRallys(createRequire(import.meta.url)('../vendor/mundos/js/rally-disenado.js'));
+const MENU = JSON.parse(fs.readFileSync(new URL('../escenarios/indice.json', import.meta.url), 'utf8'));
+const vueltas = Object.keys(ED.CIRCUITOS).map(id => ({ id, plantilla: id }))
+  .concat(MENU.filter(s => /^rallys_/.test(s.plantilla || '')).map(s => ({ id: s.id, plantilla: s.plantilla, semilla: s.semilla })))
+  // y uno aleatorio de cada tema (el modo «🎲 Circuito aleatorio»)
+  .concat(Object.keys(ED.TEMAS_RALLYS).map((t, i) => ({ id: 'azar:' + t + ':' + (101 + i * 37), plantilla: 'rallys_' + t, semilla: 101 + i * 37 })));
+for (const { id, plantilla, semilla } of vueltas) {
   test('circuito diseñado ' + id + ': una vuelta con el piloto automático', () => {
-    const e = ED.crear({ plantilla: id });
+    const e = ED.crear({ plantilla, semilla });
     const pi = new Pista(ED, e), p = pi.caminos.find(x => x.cerrado);
     const coche = new Coche(pi, MEDIDAS, { masa: 1150, potencia: 200 });
     const obs = new Obstaculos(ED, e, pi);

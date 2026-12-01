@@ -61,5 +61,29 @@
     "plantilla": "rally_riscos",
     "semilla": 1,
     "desc": "Al caer la tarde: bajada al fondo de un cañón de paredes en escalones, mesas y agujas de roca, una horquilla entre riscos y la vuelta por el borde de un acantilado de 40 m."
+  },
+  {
+    "id": "dunas",
+    "nombre": "Erg de las Dunas",
+    "icono": "🐪",
+    "plantilla": "rallys_dunas",
+    "semilla": 2,
+    "desc": "Desierto de arena: saltos en las dunas, tres pasos por el agua de los uadis, dos oasis con palmeras y un ksar junto a la pista."
+  },
+  {
+    "id": "islas",
+    "nombre": "Islas de los Canales",
+    "icono": "🏝",
+    "plantilla": "rallys_isla",
+    "semilla": 1,
+    "desc": "Islas tropicales: la pista salta de una a otra vadeando cuatro canales de agua (más de 100 m mojados por vuelta), entre playas y palmeras."
+  },
+  {
+    "id": "delta",
+    "nombre": "Delta de las Marismas",
+    "icono": "🦩",
+    "plantilla": "rallys_delta",
+    "semilla": 2,
+    "desc": "El delta de un río junto al mar: cinco vados en sus brazos, puentes de madera, barro, marismas y un pueblo de pescadores."
   }
 ]

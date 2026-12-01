@@ -41,6 +41,25 @@ Vehículos: los 16 de `coches/indice.json` (exportados de Hacer coches, con su m
 WRC, un 4x4, un buggy, un monster truck y un camión 6x4, y **5 motos**) o **📂 cualquier `.glb`**.
 Los récords (mejor vuelta con sus parciales y mejor carrera por número de vueltas) se guardan en el navegador.
 
+## Circuitos con agua y circuitos aleatorios
+Tres circuitos nuevos en el menú, hechos para mojarse (`juego/circuitos.js`):
+- 🐪 **Erg de las Dunas**: arena con saltos en las dunas, tres pasos por el agua de los uadis, dos oasis y un ksar.
+- 🏝 **Islas de los Canales**: la pista salta de una isla a otra **vadeando cuatro canales** (más de 100 m de agua por
+  vuelta, hasta 40 cm de hondo), entre playas y palmeras, con el mar alrededor.
+- 🦩 **Delta de las Marismas**: cinco vados en los brazos de un río junto al mar, puentes de madera, barro y marismas.
+
+**🎲 Circuito aleatorio** (con su tema: dunas, islas, delta o colinas, o al azar): cada vez un circuito nuevo. Una
+**semilla** decide el trazado (un polígono estrellado con curvas de radios variados, horquillas y entrantes), los ríos
+que lo cruzan (casi siempre por vados), los lagos (lejos de la pista, para que no la inunden), el relieve del tema, los
+tramos de arena, barro o grava, los saltos, los bosques y, a veces, un pueblo. Se comprueba que se pueda correr: si en
+algún sitio el agua pasa de 45 cm se prueba otra semilla, y la salida y la meta se llevan a un tramo seco y recto (los
+controles se renumeran desde ahí). **⭐ Guardar** lo deja en la lista (hasta 8); `?escenario=azar:isla:1234` abre ese
+mismo circuito, y en las carreras en grupo los demás reciben el tema y la semilla y les sale igual.
+
+Se construyen con el constructor de circuitos de Mundos- (`construirCircuito` de `rally-disenado.js`, el mismo de los
+circuitos diseñados), sin tocar la copia de Mundos-: el juego solo le da el diseño. Construir uno tarda de 1 a 6 s.
+`npm test` da una vuelta con el piloto automático a los tres del menú y a uno aleatorio de cada tema.
+
 ## Lluvia, charcos y marcas de las ruedas
 En el menú, **Tiempo**: ☀️ seco, 🌧 lluvia o ⛈ tormenta (también `?tiempo=lluvia`; en una sala lo elige el anfitrión).
 - **Lluvia**: gotas que caen alrededor de la cámara, cielo encapotado y niebla más cerca, rumor de lluvia; con
@@ -251,6 +270,7 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `obstaculos.js` | Choques: troncos de árboles y rocas (leídos de lo que dibuja Mundos-), **casas, fuente y farolas del pueblo** (los `colliders` de su generador), **la iglesia** y demás `.glb` (su caja), cajas y muros, postes de meta y controles, **barreras** de los caminos (guardarraíl, muro, neumáticos… y la cinta y los conos, que solo frenan) y pretiles de los puentes. |
 | `cronometro.js` | Salida, controles en orden, vueltas, meta, parciales contra la mejor vuelta y récords. Si el camino no es circuito, es un tramo de una pasada. |
 | `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape, golpes, lluvia y truenos con Web Audio (sin archivos) · polvo, barro, salpicaduras y agua pulverizada. |
+| `circuitos.js` | Circuitos con agua (dunas, islas, delta, colinas) generados a partir de una semilla, para el menú y el modo aleatorio. |
 | `preparacion.js` | Los kits de preparación rally: qué botón del creador pulsar y cómo cambian la física. |
 | `luces.js` | Faros (cortas y largas), focos de rally o barra del techo, pilotos, freno, marcha atrás y halos. |
 | `tiempo.js`, `marcas.js` | Seco, lluvia o tormenta: gotas, cielo encapotado, relámpagos y los charcos que se ven · marcas de las ruedas según la superficie. |
