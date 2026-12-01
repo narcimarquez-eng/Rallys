@@ -97,8 +97,10 @@ export function registrarCircuitosRallys(E) {
     if (tema === 'dunas') {
       D.desc = 'Dunas con saltos, uadis con agua que se cruzan vadeando y un oasis con palmeras.';
       D.hierbaAuto = 0.1;
-      D.relieve = { base: { tipo: 'dunas', escala: R.entre(150, 230), altura: R.entre(6, 10), octavas: 4 }, formas: [] };
-      D.camino = { tipo: 'arena', ancho: 11, suavizado: 36, margen: 14 };
+      // Rizado de arena de fondo (el erg de verdad, los cordones de dunas, se añade al final) y una rasante suavizada:
+      // la pista ondula y, a los lados, la arena sube por encima del coche
+      D.relieve = { base: { tipo: 'dunas', escala: R.entre(150, 230), altura: R.entre(6, 10) * 1.4, octavas: 4 }, formas: [] };
+      D.camino = { tipo: 'arena', ancho: 11, suavizado: 50, margen: 16 };
       tramos(['tierra', 'grava', 'tierra'], 4);
       for (let k = 0, n = R.ent(1, 2); k < n; k++) {
         const r = rio(R, m, R.entre(8, 12), 220);
@@ -111,6 +113,52 @@ export function registrarCircuitosRallys(E) {
       bosques(3, ['cactus', 'seco'], 90, 150, 1.2);
       D.barreras.rapida = 'neumaticos'; D.barreras.caida = 'muro';
       if (R.si(0.6)) D.pueblos.push({ en: R.entre(0.3, 0.8), nombre: 'Ksar ' + R.uno(['Erg', 'Tafilalt', 'Merzouga', 'Rissani']), size: 2, style: 'desert', casas: 'original', trazado: 'variado', acceso: 'tierra', arboles: 15, semilla: R.ent(1, 99999) });
+      // El erg (con su propio azar, para que el resto del circuito de cada semilla —trazado, uadis, oasis, ksar— no
+      // cambie): cordones de dunas, crestas largas y onduladas de 8–18 m, en paralelo y perpendiculares al viento, que
+      // se cortan donde pasa la pista (corre por los pasillos entre dunas y las cruza por collados); y unas megadunas de
+      // 20–36 m lejos de ella. El agua (uadis, oasis) se excava después.
+      const RD = azar(E.hashTexto('erg') ^ Math.imul(semilla >>> 0, 2654435761));
+      const viento = RD.entre(0, Math.PI), vx = Math.cos(viento), vz = Math.sin(viento), sep = RD.entre(95, 130);
+      // ni sobre la pista, ni en los oasis, ni en el lecho de los uadis (el agua no sube: cortaría cada duna con un valle
+      // ancho, que además es lento de excavar)
+      const cerca = (pts, x, z, d) => { for (let k = 0; k + 1 < pts.length; k++) { const a = pts[k], b = pts[k + 1], vx = b.x - a.x, vz = b.z - a.z,
+        u = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz || 1))); if (Math.hypot(x - a.x - vx * u, z - a.z - vz * u) < d) return true; } return false; };
+      const libre = (x, z) => lejos(x, z, 34) && !D.lagos.some(l => Math.hypot(l.x - x, l.z - z) < l.radio + 40) && !D.rios.some(r => cerca(r.puntos, x, z, 75));
+      for (let o = -m * 1.4 + RD.entre(0, sep); o < m * 1.4; o += sep * RD.entre(0.85, 1.15)) {
+        const fase = RD.entre(0, 6), onda = RD.entre(140, 260), amp = RD.entre(15, 35);
+        let tramo = [];
+        // cada trozo de cordón, como una cadena de lomas alargadas que se solapan (una «cresta» por trozo, con su campo de
+        // distancias, haría el terreno diez veces más lento de generar); el solape deja la cresta un poco ondulada
+        const cerrar = () => {
+          if (tramo.length >= 3) {
+            const alto = RD.entre(8, 18), ancho = RD.entre(34, 48);
+            for (let k = 0; k + 1 < tramo.length; k++) {
+              const a = tramo[k], b = tramo[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+              D.relieve.formas.push({ tipo: 'colina', x: Math.round((a.x + b.x) / 2), z: Math.round((a.z + b.z) / 2), rx: 55, rz: Math.round(ancho),
+                giro: Math.round(Math.atan2(-(b.z - a.z) / L, (b.x - a.x) / L) * 180 / Math.PI), alto: Math.round(alto * RD.entre(0.8, 1.05) * 10) / 10 });
+            }
+          }
+          tramo = [];
+        };
+        for (let s2 = -m * 1.4; s2 <= m * 1.4; s2 += 55) { // a lo largo del cordón (perpendicular al viento)
+          const w = o + Math.sin(s2 / onda * Math.PI * 2 + fase) * amp;
+          const x = Math.round(-vz * s2 + vx * w), z = Math.round(vx * s2 + vz * w);
+          if (Math.abs(x) > m + 40 || Math.abs(z) > m + 40) { cerrar(); continue; }
+          if (!libre(x, z)) { cerrar(); continue; }
+          tramo.push({ x, z });
+          if (tramo.length > 4 && RD.si(0.2)) cerrar(); // cordones a trozos: dunas de distinto alto
+        }
+        cerrar();
+      }
+      for (let k = 0, n = RD.ent(3, 5); k < n; k++) {
+        const rx = RD.entre(180, 280), rz = rx * RD.entre(0.4, 0.6);
+        for (let t = 0; t < 80; t++) {
+          const x = RD.entre(-m + 80, m - 80), z = RD.entre(-m + 80, m - 80);
+          if (!lejos(x, z, rx * 0.75 + 30) || !libre(x, z) || D.rios.some(r => cerca(r.puntos, x, z, rx * 0.8 + 40))) continue;
+          D.relieve.formas.push({ tipo: 'colina', x: Math.round(x), z: Math.round(z), rx: Math.round(rx), rz: Math.round(rz), giro: Math.round(viento * 180 / Math.PI + 90), alto: Math.round(RD.entre(20, 36)) });
+          break;
+        }
+      }
     } else if (tema === 'isla') {
       D.desc = 'Islas tropicales: la carretera salta de una a otra vadeando los canales de agua, entre playas, palmeras y lagunas.';
       D.agua = { activa: true, nivel: 0, color: '#1c9cb4' }; D.bordes = 'infinito';

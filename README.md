@@ -50,7 +50,8 @@ Los récords (mejor vuelta con sus parciales y mejor carrera por número de vuel
 
 ## Circuitos con agua y circuitos aleatorios
 Tres circuitos nuevos en el menú, hechos para mojarse (`juego/circuitos.js`):
-- 🐪 **Erg de las Dunas**: arena con saltos en las dunas, tres pasos por el agua de los uadis, dos oasis y un ksar.
+- 🐪 **Erg de las Dunas**: un mar de dunas de verdad (cordones de 8–18 m y megadunas de 20–36 m a los lados; la pista
+  corre por los pasillos entre ellas y las cruza por collados), arena con saltos, tres pasos por el agua de los uadis, dos oasis y un ksar.
 - 🏝 **Islas de los Canales**: la pista salta de una isla a otra **vadeando cuatro canales** (más de 100 m de agua por
   vuelta, hasta 40 cm de hondo), entre playas y palmeras, con el mar alrededor.
 - 🦩 **Delta de las Marismas**: cinco vados en los brazos de un río junto al mar, puentes de madera, barro y marismas.
