@@ -12,6 +12,7 @@
 // las carreras en grupo, que pasan la plantilla y la semilla). Se llama con el núcleo de Mundos- ya ampliado con
 // rally-disenado.js (window.Escenario en el navegador; el require de Node en las pruebas).
 import { Pista } from './pista.js';
+import { formaPresa } from './presa-forma.js';
 
 // Agua más honda que esto en la carretera: el circuito se descarta (a 0,85 m el coche se ahoga)
 const AGUA_MAX = 0.45;
@@ -23,7 +24,8 @@ export function registrarCircuitosRallys(E) {
     dunas: { nombre: 'Dunas', icono: '🐪', bioma: 'desierto', desc: 'Dunas con saltos, uadis que se cruzan vadeando y oasis con palmeras.' },
     isla: { nombre: 'Islas', icono: '🏝', bioma: 'tropical', desc: 'Islas tropicales separadas por canales de agua que se cruzan por vados, con playas y lagunas.' },
     delta: { nombre: 'Delta', icono: '🦩', bioma: 'templado', desc: 'El delta de un río junto al mar: brazos que se vadean, marismas, barro y arrozales.' },
-    colinas: { nombre: 'Colinas', icono: '⛰', bioma: 'templado', desc: 'Colinas con arroyos, bosques, lagos y algún pueblo.' }
+    colinas: { nombre: 'Colinas', icono: '⛰', bioma: 'templado', desc: 'Colinas con arroyos, bosques, lagos y algún pueblo.' },
+    presa: { nombre: 'Embalse', icono: '🏞', bioma: 'templado', desc: 'Monte con un embalse: la pista cruza el valle por encima de la presa de hormigón, con el agua a un lado y el salto al otro.' }
   };
 
   // ---- ayudas ----
@@ -41,12 +43,12 @@ export function registrarCircuitosRallys(E) {
 
   // Trazado: polígono estrellado alrededor del centro (así nunca se cruza consigo mismo), con radios de curva variados
   function trazado(R, A) {
-    const n = R.ent(9, 13), vert = [], R0 = R.entre(440, 560) * A.escala, gir0 = R.entre(0, Math.PI * 2);
+    const n = A.vertices ? R.ent(A.vertices[0], A.vertices[1]) : R.ent(9, 13), vert = [], R0 = R.entre(440, 560) * A.escala, gir0 = R.entre(0, Math.PI * 2);
     for (let i = 0; i < n; i++) {
       const a = gir0 + (i + R.entre(-0.28, 0.28)) / n * Math.PI * 2;
       let rr = R0 * R.entre(0.72, 1.12);
       if (R.si(0.22)) rr *= 0.62; // un entrante: curvas enlazadas hacia dentro
-      const r = R.si(0.16) ? R.entre(20, 28) : R.si(0.4) ? R.entre(40, 70) : R.entre(80, 160);
+      const r = A.radioMax ? R.entre(35, A.radioMax) : R.si(0.16) ? R.entre(20, 28) : R.si(0.4) ? R.entre(40, 70) : R.entre(80, 160);
       vert.push({ x: Math.round(Math.cos(a) * rr * 1.12), z: Math.round(Math.sin(a) * rr * 0.9), r: Math.round(r) });
     }
     return vert;
@@ -68,7 +70,8 @@ export function registrarCircuitosRallys(E) {
     const T = TEMAS[tema] || TEMAS.colinas;
     const R = azar(E.hashTexto(tema) ^ Math.imul(semilla >>> 0, 2654435761));
     const tam = 1536, m = tam / 2;
-    const A = { escala: tema === 'isla' ? 0.92 : 1 };
+    // (la presa necesita una recta larga: menos vértices y curvas más cerradas)
+    const A = tema === 'presa' ? { escala: 1, vertices: [6, 8], radioMax: 90 } : { escala: tema === 'isla' ? 0.92 : 1 };
     const vertices = trazado(R, A);
     const ruta = E.trazarRuta({ vertices, transicion: 20 });
     const vuelta = ruta.puntos;
@@ -148,6 +151,14 @@ export function registrarCircuitosRallys(E) {
       D.suelos = []; // arrozales y marismas: barro alrededor
       for (let k = 0; k < 4; k++) { const s = sitio(30, 60); if (s) D.suelos.push({ x: s.x, z: s.z, radio: Math.round(R.entre(60, 120)), material: 8 }); }
       if (R.si(0.7)) D.pueblos.push({ en: R.entre(0.25, 0.85), nombre: R.uno(['Deltebre', 'La Marisma', 'Sant Jaume', 'Las Salinas']), size: 2, style: 'european', casas: 'glb', trazado: 'variado', acceso: 'tierra', arboles: 30, semilla: R.ent(1, 99999) });
+    } else if (tema === 'presa') {
+      D.desc = 'Monte con un embalse: la pista cruza el valle por la coronación de una presa de hormigón, con el embalse a un lado y, al otro, el salto de agua del aliviadero y el río al fondo de la garganta.';
+      D.relieve = { base: { tipo: 'colinas', escala: R.entre(260, 340), altura: R.entre(14, 22), octavas: 5 }, formas: [] };
+      D.camino = { tipo: R.uno(['grava', 'tierra']), ancho: 10, suavizado: 40, margen: 16 };
+      tramos(['asfalto', 'tierra', 'grava'], 4);
+      D.presa = { Dm: Math.round(R.entre(28, 38)), S: Math.round(R.entre(150, 190)), bajada: R.entre(1.5, 3.2) };
+      bosques(7, ['pino_pinonero', 'pinsapo', 'mixto', 'roble'], 70, 150, 5);
+      D.ambiente.hora = R.uno([10, 12, 16.5, 17.4]);
     } else { // colinas
       D.desc = 'Colinas con arroyos que se cruzan por vados y puentes, lagos y bosques.';
       D.relieve = { base: { tipo: 'colinas', escala: R.entre(220, 320), altura: R.entre(10, 22), octavas: 5 }, formas: [] };
@@ -179,10 +190,13 @@ export function registrarCircuitosRallys(E) {
             if (esc.terreno.res !== D.res) { esc.terreno.res = D.res; const n = D.res * D.res; esc.terreno.alturas = new Float32Array(n); esc.terreno.materiales = new Uint8Array(n); esc.terreno.vegetacion = new Uint8Array(n); }
             esc.elementos.length = 0; esc.caminos.length = 0;
             const r = E.construirCircuito(esc, D, rng);
+            esc.presas = [];
+            if (D.presa && !ponerPresa(esc, D)) { ultimo = new Error('No cabe la presa'); continue; }
             // ¿se puede correr? el agua de los vados, hasta media rueda; si no, la semilla siguiente
             const pi = new Pista(E, esc), p = pi.caminos.find(x => x.cerrado);
             let agua = 0, pasos = 0, dentro = false;
             const mojado = [];
+            for (const pr of esc.presas) { const q = pi.proyectar(p, pr.cx, pr.cz, 30); if (q) for (let d = q.d - pr.S / 2 - 60; d <= q.d + pr.S / 2 + 60; d += 10) mojado.push(((d % p.total) + p.total) % p.total); } // (ni la salida en la presa)
             for (let d = 0; p && d < p.total; d += 3) { const q = pi.puntoEn(p, d), a = pi.consultar(q.x, q.z).agua; agua = Math.max(agua, a); if (a > 0.05 && !dentro) pasos++; dentro = a > 0.05; if (a > 0.03) mojado.push(d); }
             if (!p || agua > AGUA_MAX) { ultimo = new Error(`Agua de ${agua.toFixed(2)} m en la carretera`); continue; }
             if (!salidaEnSeco(esc, pi, p, mojado)) { ultimo = new Error('No hay sitio seco para la salida'); continue; }
@@ -193,6 +207,77 @@ export function registrarCircuitosRallys(E) {
         }
         throw ultimo;
       } });
+  }
+
+  // La presa: en el tramo más recto de la vuelta (que lo sea en ±S/2 + 60 m), con el embalse hacia dentro del mapa
+  // y el río hacia fuera; el valle no puede tocar el resto de la pista ni los bosques. Se excava el terreno, la
+  // coronación queda plana (la carretera encima, en asfalto y con pretiles de hormigón) y se guarda en esc.presas.
+  function ponerPresa(esc, D) {
+    const c = esc.caminos.find(x => x.cerrado), T = esc.terreno;
+    const mu = E.muestrearCamino(c, 5), L = mu[mu.length - 1].d, n = mu.length;
+    const { Dm, S } = D.presa, ancho = c.ancho, wC = ancho / 2 + 3, medio = S / 2 + 60;
+    const at = d => E.puntoEnD(mu, ((d % L) + L) % L, true);
+    const candidatos = [];
+    for (let d = 260; d < L - 260; d += 20) {
+      const a = at(d - 5), b = at(d + 5), l = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / l, tz = (b.z - a.z) / l;
+      const P = at(d);
+      let desvio = 0; // cuánto se aparta la carretera de la recta en ±medio
+      for (let o = -medio; o <= medio; o += 10) { const q = at(d + o); desvio = Math.max(desvio, Math.abs((q.x - P.x) * -tz + (q.z - P.z) * tx)); }
+      if (desvio < 3.5) candidatos.push({ d, P, tx, tz, desvio });
+    }
+    candidatos.sort((a, b) => a.desvio - b.desvio);
+    for (const k of candidatos) {
+      // embalse hacia el centro del mapa (el río sale hacia el borde)
+      let { tx, tz } = k;
+      if (-tz * -k.P.x + tx * -k.P.z < 0) { tx = -tx; tz = -tz; }
+      const yC = Math.max(...[-S / 2, -S / 4, 0, S / 4, S / 2].map(o => { const q = at(k.d + o); return E.alturaEn(esc, q.x, q.z); })) + 0.5;
+      const pr = { cx: k.P.x, cz: k.P.z, tx, tz, S, Dm, wC, yC, ancho, nivel: yC - D.presa.bajada - 1, vaso: 340, talud: 0.75 };
+      const F = formaPresa(pr);
+      // el resto de la vuelta, lejos del valle; y los bosques, fuera
+      const choca = mu.some(m => { let dd = Math.abs(m.d - k.d); dd = Math.min(dd, L - dd); return dd > medio + 20 && Math.abs(F.local(m.x, m.z).v) > pr.wC + 6 && F.dentro(m.x, m.z, 28); }); // (la propia carretera que sigue por la recta no cuenta)
+      if (choca) continue;
+      // fuera del mapa no puede quedar el vaso
+      const m = T.tam / 2 - 20, ve = F.mundo(0, wC + 300);
+      if (Math.abs(ve.x) > m || Math.abs(ve.z) > m) continue;
+      esc.elementos = esc.elementos.filter(e => !(e.tipo === 'bosque' && F.dentro(e.x, e.z, (e.props && e.props.radio || 60) + 10)) && !(e.tipo === 'lago' && F.dentro(e.x, e.z, 80)));
+      tallarPresa(esc, F, pr);
+      // carretera: asfalto y muros de hormigón en la coronación (y nada más de barreras ahí)
+      const dc = E.proyectarEnCamino(c, pr.cx, pr.cz, mu).d, d0 = dc - S / 2 - 18, d1 = dc + S / 2 + 18;
+      const fuera = b => b.hasta < d0 || b.desde > d1;
+      c.barreras = c.barreras.filter(fuera);
+      c.barreras.push({ tipo: 'muro', lado: 'ambos', desde: Math.round(d0), hasta: Math.round(d1), separacion: 0.3 });
+      c.tramos = c.tramos.filter(fuera);
+      c.tramos.push({ desde: Math.round(dc - S / 2 - 40), hasta: Math.round(dc + S / 2 + 40), tipo: 'asfalto' });
+      pr.d = dc;
+      esc.presas.push(pr);
+      E.olvidarRango(esc);
+      return true;
+    }
+    return false;
+  }
+  // El terreno: la coronación plana a yC (con rampas de 45 m a cada lado), el vaso y la garganta excavados, y la
+  // franja que deja el agua al bajar (tierra sin hierba) alrededor del embalse.
+  function tallarPresa(esc, F, pr) {
+    const T = esc.terreno, r = T.res, paso = E.paso(esc), m = T.tam / 2;
+    const S = pr.S, nada = E.VEG_NADA != null ? E.VEG_NADA : 0;
+    for (let j = 0; j < r; j++) for (let i = 0; i < r; i++) {
+      const x = -m + i * paso, z = -m + j * paso, { u, v } = F.local(x, z);
+      if (Math.abs(u) > S / 2 + 900 || Math.abs(v) > 1000) continue;
+      const k = j * r + i;
+      let h = T.alturas[k];
+      // coronación y sus rampas
+      if (Math.abs(v) <= pr.wC + 5 && Math.abs(u) <= S / 2 + 50) {
+        const f = 1 - Math.max(0, Math.min(1, (Math.abs(u) - S / 2 - 5) / 45));
+        h = h + (pr.yC - h) * (f * f * (3 - 2 * f));
+      }
+      const p = F.profundidad(u, v);
+      if (p > 0) h = Math.min(h, pr.yC - p);
+      T.alturas[k] = h;
+      // orilla del embalse: la franja que el agua deja al bajar (y el fondo), sin hierba
+      if (v > pr.wC && F.agua(x, z, h - 0.01) > 0 || (v > pr.wC && F.dentro(x, z, 0) && h < pr.nivel + 2.5)) { T.materiales[k] = 3; if (T.vegetacion) T.vegetacion[k] = nada; }
+      // fondo del valle aguas abajo: piedra y grava
+      if (v < -pr.wC && p > 2) { T.materiales[k] = p > pr.Dm * 0.92 ? 9 : 4; if (T.vegetacion) T.vegetacion[k] = nada; }
+    }
   }
 
   // La salida y la meta, en seco: si hay agua cerca de donde las puso el constructor (al principio de la vuelta), se

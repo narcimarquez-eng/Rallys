@@ -85,5 +85,13 @@
     "plantilla": "rallys_delta",
     "semilla": 2,
     "desc": "El delta de un río junto al mar: cinco vados en sus brazos, puentes de madera, barro, marismas y un pueblo de pescadores."
+  },
+  {
+    "id": "embalse",
+    "nombre": "Embalse del Pinar",
+    "icono": "🏞",
+    "plantilla": "rallys_presa",
+    "semilla": 1,
+    "desc": "Monte de pinos con un embalse: la pista cruza el valle por la coronación de una presa de hormigón de 37 m, con el agua a un lado y, al otro, el aliviadero, los chorros de los desagües y el río al fondo."
   }
 ]

@@ -47,8 +47,24 @@ Tres circuitos nuevos en el menú, hechos para mojarse (`juego/circuitos.js`):
 - 🏝 **Islas de los Canales**: la pista salta de una isla a otra **vadeando cuatro canales** (más de 100 m de agua por
   vuelta, hasta 40 cm de hondo), entre playas y palmeras, con el mar alrededor.
 - 🦩 **Delta de las Marismas**: cinco vados en los brazos de un río junto al mar, puentes de madera, barro y marismas.
+- 🏞 **Embalse del Pinar**: la pista cruza un valle por la **coronación de una presa** de hormigón de 37 m. A un lado,
+  el embalse, con el agua 4 m por debajo de la carretera (se ve el paramento por encima del agua y la franja de tierra
+  que deja al bajar); al otro, la garganta: el **aliviadero** echa una lámina de agua por el paramento desde sus
+  compuertas, dos **desagües de fondo** salen en chorro, la espuma y el agua pulverizada suben de la poza y el **río**
+  sigue valle abajo con sus meandros. Se oye la cascada al acercarse.
 
-**🎲 Circuito aleatorio** (con su tema: dunas, islas, delta o colinas, o al azar): cada vez un circuito nuevo. Una
+![La presa: el embalse, la coronación y el aliviadero](docs/capturas/presa.jpg)
+![Desde el río](docs/capturas/presa-rio.jpg)
+
+**Cómo está hecha la presa** (`presa-forma.js`, `presa.js`): se busca el tramo más recto de la vuelta (±S/2 + 60 m),
+con el embalse hacia el centro del mapa y el río hacia fuera, y sin que el valle toque el resto de la pista. El terreno
+se excava (el vaso, la garganta con su cauce y la poza) y la coronación queda plana, con la carretera en asfalto y
+muros de hormigón a los lados. Lo demás es del juego: los paramentos (con juntas entre bloques y manchas de humedad),
+las aceras de la coronación, las compuertas, el agua que cae (un sombreador con espuma que baja), los chorros (en
+parábola), la espuma, y el agua del embalse y del río con el material de agua de Mundos-. La física sabe del agua de
+los dos lados: si un coche cae al embalse o al río, se ahoga y vuelve a la pista.
+
+**🎲 Circuito aleatorio** (con su tema: dunas, islas, delta, colinas o embalse con presa, o al azar): cada vez un circuito nuevo. Una
 **semilla** decide el trazado (un polígono estrellado con curvas de radios variados, horquillas y entrantes), los ríos
 que lo cruzan (casi siempre por vados), los lagos (lejos de la pista, para que no la inunden), el relieve del tema, los
 tramos de arena, barro o grava, los saltos, los bosques y, a veces, un pueblo. Se comprueba que se pueda correr: si en
@@ -270,6 +286,7 @@ agarre en tierra, suspensión, frenos y peso, además del tipo de carrocería, l
 | `obstaculos.js` | Choques: troncos de árboles y rocas (leídos de lo que dibuja Mundos-), **casas, fuente y farolas del pueblo** (los `colliders` de su generador), **la iglesia** y demás `.glb` (su caja), cajas y muros, postes de meta y controles, **barreras** de los caminos (guardarraíl, muro, neumáticos… y la cinta y los conos, que solo frenan) y pretiles de los puentes. |
 | `cronometro.js` | Salida, controles en orden, vueltas, meta, parciales contra la mejor vuelta y récords. Si el camino no es circuito, es un tramo de una pasada. |
 | `camaras.js`, `controles.js`, `sonido.js`, `particulas.js` | Persecución/capó/cabina · teclado, mando y táctil · motor, superficie, derrape, golpes, lluvia y truenos con Web Audio (sin archivos) · polvo, barro, salpicaduras y agua pulverizada. |
+| `presa-forma.js`, `presa.js` | La forma de las presas (coronación, vaso, garganta, agua) y su dibujo: hormigón, aliviadero, chorros, espuma, embalse y río. |
 | `circuitos.js` | Circuitos con agua (dunas, islas, delta, colinas) generados a partir de una semilla, para el menú y el modo aleatorio. |
 | `preparacion.js` | Los kits de preparación rally: qué botón del creador pulsar y cómo cambian la física. |
 | `luces.js` | Faros (cortas y largas), focos de rally o barra del techo, pilotos, freno, marcha atrás y halos. |

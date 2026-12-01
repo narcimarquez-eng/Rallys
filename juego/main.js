@@ -18,6 +18,7 @@ import { Particulas } from './particulas.js';
 import { Marcas, anchoNeumatico } from './marcas.js';
 import { Tiempo, TIEMPOS } from './tiempo.js';
 import { registrarCircuitosRallys } from './circuitos.js';
+import { Presas } from './presa.js';
 import { LucesCoche, lucesAutomaticas, MODOS_LUCES } from './luces.js';
 import { generarCoche, cocheDelCreador, abrirCreador, fotoCoche, semillaNueva, esSemillaMoto, barras } from './generador-coche.js';
 import { Sala, codigoNuevo, normalizarCodigo, idNuevo } from './sala.js';
@@ -404,13 +405,14 @@ function construirEscena() {
   particulas = new Particulas(scene); redimensionar();
   pista = new Pista(E, esc);
   marcas = new Marcas(scene, pista); tiempo = null; claveTiempo = null;
+  try { presas = new Presas(scene, escena, esc, pista); } catch (e) { console.warn('Presas', e); presas = null; }
   obstaculos = new Obstaculos(E, esc, pista);
   obstaculos.construir(escena, THREE);
   camaras = new Camaras(camara, pista);
   dibujarMapaBase();
 }
 // El tiempo (tiempo.js): la hora, la lluvia y sus charcos; se rehace si cambia algo en el menú
-let tiempo = null, marcas = null, claveTiempo = null;
+let tiempo = null, marcas = null, claveTiempo = null, presas = null;
 function aplicarTiempo() {
   const clave = prefs.tiempo + '|' + prefs.hora;
   if (tiempo && clave === claveTiempo) return;
@@ -869,6 +871,8 @@ function bucle(ahora) {
     lucesCoche.actualizar({ modo: lucesModo, freno: frenando, atras: coche.atras });
   }
   if (tiempo) tiempo.actualizar(dt, camara, lucesCoche ? lucesCoche.haces() : null);
+  if (presas && presas.presas.length) { presas.actualizar(dt, escena._dia); sonido.setCascada(presas.ruido(camara.position.x, camara.position.y, camara.position.z)); }
+  else sonido.setCascada(0);
   sonido.actualizar({ rpm: coche.rpm, gas: coche.gasActual || 0, velocidad: coche.velocidad, superficie: supActual(), enSuelo: coche.enSuelo, derrape: Math.max(...coche.ruedas.map(w => w.deslizando)), agua: coche.agua });
   if (tMensaje > 0) { tMensaje -= dt; if (tMensaje <= 0) mensaje('', ''); }
   actualizarHUD(); dibujarMinimapa(dt);
@@ -1345,6 +1349,6 @@ window.__rallys = {
   async foto(archivo) { const m = await cargarCoche(url(archivo)); return fotoCoche(m.objeto, 480, 266); },
   get publico() { return publico; }, set camaraFija(v) { camaraFija = v; }, get modelo() { return modelo; },
   get sala() { return sala; }, get grupo() { return grupo; }, get modoGrupo() { return modoGrupo; }, entrarSala, salirSala, empezarGrupo,
-  get fantasma() { return fantasma; }, get marcas() { return marcas; }, get luces() { return lucesCoche; }, set lucesModo(v) { lucesModo = v; }, get tiempo() { return tiempo; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
+  get fantasma() { return fantasma; }, get marcas() { return marcas; }, get presas() { return presas; }, get luces() { return lucesCoche; }, set lucesModo(v) { lucesModo = v; }, get tiempo() { return tiempo; }, get rival() { return rival; }, get subida() { return subida; }, get versionEsc() { return versionEsc; },
   avanzar, set autopiloto(v) { autopiloto = v; }, get autopiloto() { return autopiloto; }
 };

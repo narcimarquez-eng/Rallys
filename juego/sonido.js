@@ -72,6 +72,10 @@ export class Sonido {
     const lfo3 = ctx.createOscillator(); lfo3.type = 'square'; lfo3.frequency.value = 37; lfo3.connect(this.modGotas.gain); lfo3.start();
     this.gGotas = ctx.createGain(); this.gGotas.gain.value = 0;
     fuenteRuido().connect(this.fGotas); this.fGotas.connect(this.modGotas); this.modGotas.connect(this.gGotas); this.gGotas.connect(this.maestro);
+    // Cascada (presas): rumor grave y siseo
+    this.fCascada = ctx.createBiquadFilter(); this.fCascada.type = 'lowpass'; this.fCascada.frequency.value = 900;
+    this.gCascada = ctx.createGain(); this.gCascada.gain.value = 0;
+    fuenteRuido().connect(this.fCascada); this.fCascada.connect(this.gCascada); this.gCascada.connect(this.maestro);
     if (this._lluvia) this.setLluvia(this._lluvia);
   }
   // 0 (nada) … 1 (tormenta)
@@ -81,6 +85,13 @@ export class Sonido {
     const t = this.ctx.currentTime;
     this.gLluvia.gain.setTargetAtTime(0.16 * i, t, 0.5);
     this.gGotas.gain.setTargetAtTime(0.05 * i, t, 0.5);
+  }
+  // Cascada de una presa: 0 (no se oye) … 1 (al lado)
+  setCascada(k) {
+    if (!this.ctx || Math.abs((this._cascada || 0) - k) < 0.01) return;
+    this._cascada = k;
+    this.gCascada.gain.setTargetAtTime(0.32 * k, this.ctx.currentTime, 0.3);
+    this.fCascada.frequency.setTargetAtTime(500 + 1400 * k, this.ctx.currentTime, 0.3);
   }
   // dist: 0 (encima) … 1 (lejos)
   trueno(dist) {

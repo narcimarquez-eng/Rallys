@@ -9,6 +9,8 @@
 // (amplitud en m del firme irregular), polvo (color de lo que levantan las ruedas o null) y sonido.
 // Con lluvia (pista.lluvia, 0–1): «mojado» multiplica el agarre y «rodMojado» la rodadura con la lluvia más fuerte
 // (el asfalto y el adoquín resbalan; la tierra se vuelve barro; la arena mojada, en cambio, es más firme).
+import { formaPresa } from './presa-forma.js';
+
 export const SUPERFICIES = {
   asfalto: { nombre: 'Asfalto', agarre: 1.0, rodadura: 0.012, bache: 0.004, polvo: null, sonido: 'asfalto', mojado: 0.76 },
   piedra: { nombre: 'Adoquín', agarre: 0.86, rodadura: 0.018, bache: 0.014, polvo: null, sonido: 'piedra', mojado: 0.7 },
@@ -54,6 +56,7 @@ export class Pista {
       else this.caminos.push(this._prepararCamino(c));
     }
     this.pueblos = esc.elementos.filter(e => e.tipo === 'pueblo' && e.props && e.props.cfg);
+    this.presas = (esc.presas || []).map(formaPresa); // presas (juego/circuitos.js): su embalse y su río
     this.lluvia = 0;    // 0 seco … 1 tormenta (ponerLluvia)
     this.charcos = [];  // con lluvia, charcos en los caminos
     this.lagos = esc.elementos.filter(e => e.tipo === 'lago').map(el => ({
@@ -202,6 +205,7 @@ export class Pista {
         if (l.nivel > y) agua = Math.max(agua, l.nivel - y);
       }
       if (this.mar > y) agua = Math.max(agua, this.mar - y);
+      for (const pr of this.presas) agua = Math.max(agua, pr.agua(x, z, y));
       if (agua > 0.04) tipo = 'agua';
     }
     // Charcos (solo con lluvia, y nunca sobre los puentes ni en el agua de verdad)
