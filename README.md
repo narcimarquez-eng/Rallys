@@ -6,9 +6,11 @@ Juego de rallys en el navegador (JavaScript sin compilar, three.js 0.186.1 por i
 
 ![Salida](docs/capturas/b-asfalto.jpg)
 
-**Cielo**: por defecto, el cielo dinámico de Mundos-nuevos (nubes animadas, sol HDR y estrellas,
-`vendor/mundos/js/cielo-dinamico.js`). Un escenario con `"ambiente": { "cielo": "foto" }` usa las fotos 360° de nubes
-reales (día, atardecer y noche, `cielo-foto.js`) y con `"procedural"` el cielo calculado de antes.
+**Cielo**: fotos 360° de nubes reales (día, atardecer y noche, las del Creador de Mundos RPG) que cambian con la hora,
+**se mueven despacio** (las nubes derivan) y llevan el sol y su halo donde está el de la carrera; vienen de
+Mundos-nuevos (`vendor/mundos/js/cielo-foto.js`). La lluvia las oscurece y los rayos las iluminan. Un escenario con
+`"ambiente": { "cielo": "procedural" }` usa el cielo calculado de antes; el cielo dinámico de Mundos-nuevos (el de su
+editor por defecto) no se usa en el juego.
 
 **Mundos**: `vendor/mundos/` es una copia de [Mundos-nuevos](https://github.com/narcimarquez-eng/Mundos-nuevos)
 (con fotorrealismo, postprocesado, clima y audio ambiental, y el SDK del mundo con el agarre de cada suelo). Se

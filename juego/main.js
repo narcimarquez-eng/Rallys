@@ -398,6 +398,9 @@ function construirEscena() {
     alCambiar: () => rehacerObstaculos()
   });
   escena.construir(esc);
+  // Cielo de fotos 360° (sus nubes derivan despacio): la lluvia y los rayos de tiempo.js lo oscurecen e iluminan.
+  // Solo se respeta «procedural»; el dinámico de Mundos-nuevos (el de su editor por defecto) no lo usa el juego.
+  escena.setCielo(esc.ambiente.cielo === 'procedural' ? 'procedural' : 'foto');
   // la marca de «inicio» (poste, bandera y flecha) es para el editor: en el juego el coche sale de ahí
   for (const el of esc.elementos) if (el.tipo === 'inicio') { const g = escena.objetos.get(el.id); if (g) g.visible = false; }
   if (prefs.hora !== '') escena.setHora(+prefs.hora);
