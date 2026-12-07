@@ -36,8 +36,11 @@ y abrir <http://localhost:8000/>.
 - Los controles van cada 450 m; el último es la meta.
 - Hay 18 puertas de control: verde la salida, amarillas las intermedias, roja la meta.
 - `index.html?auto=1` activa un piloto automático que sigue el eje: sirve para comprobar
-  que el tramo entero se puede rodar sin tocar nada. Hace el tramo entero en unos 6:25,
-  a un ritmo prudente (frena en cada curva), así que hay margen de sobra para bajarlo.
+  que el tramo entero se puede rodar sin tocar nada. Lo hace en unos 9 minutos, a un ritmo
+  muy prudente (frena en cada curva y se para en las dos de ángulo casi recto, de las que
+  sale solo), así que hay margen de sobra para bajarlo.
+- `window.__ir(metros)` salta a un punto del tramo, llevándose consigo el piloto automático
+  y los controles pasados: sirve para sacar capturas y para rodar el tramo por mitades.
 
 El agarre cambia con el firme (asfalto 100 %, adoquín 85 %, tierra 62 %, campo 42 %) y con
 él la velocidad punta, la frenada y lo que derrapa el coche. Rozar una fachada no clava el
