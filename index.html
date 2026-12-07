@@ -75,7 +75,7 @@ const [OX, OY] = P.origen;
 const T = P.terreno, NX = T.nx, NY = T.ny, TP = T.paso;
 // el relieve va aparte y en binario: con el MDT02 de 2 m son medio millon de cotas
 if (T.bin) {
-  const b16 = new Int16Array(await (await fetch('pista/' + T.bin)).arrayBuffer());
+  const b16 = new Int16Array(await binario(T.bin.replace(/\.bin$/, '')));
   const zf = new Float32Array(b16.length);
   for (let k = 0; k < b16.length; k++) zf[k] = b16[k] / 100;
   T.z = zf;
@@ -124,7 +124,18 @@ const cargarTex = (u, rep) => new Promise(res => {
 const FACHADAS = await (await fetch('pista/fachadas.json')).json().catch(() => ({}));
 // balcones, rejas y cornisas que Moguer-3d saca de cada foto (su elementos.glb por
 // zona, ya recortado a lo que se ve desde el tramo y pasado a binario llano)
-const ELEM = await fetch('pista/elementos.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+// algunos alojamientos no sirven .bin: entonces se busca la copia en base64
+async function binario(nombre) {
+  const r = await fetch('pista/' + nombre + '.bin').catch(() => null);
+  if (r && r.ok) return r.arrayBuffer();
+  const t = await fetch('pista/' + nombre + '.b64.txt').catch(() => null);
+  if (!t || !t.ok) return null;
+  const b = atob((await t.text()).trim());
+  const u = new Uint8Array(b.length);
+  for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k);
+  return u.buffer;
+}
+const ELEM = await binario('elementos');
 const ELEMENTOS_OK = !!(ELEM && ELEM.byteLength > 8);
 const [orto, texAsfalto, texTierra, texAdoquin, texLosas] = await Promise.all([
   cargarTex('pista/orto.jpg'), cargarTex('texturas/suelo_asfalto.jpg'),
