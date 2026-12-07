@@ -909,6 +909,34 @@ def main():
     print(f'   {n_tri} triangulos y {len(vistos_v)} vertices de {zonas_el} zonas '
           f'({(len(el_pos) + len(el_col) + len(el_idx) * 4) / 1e6:.1f} MB)')
 
+    # ------------------------------------------------------------------
+    print('8. arboles y arbustos (naturaleza.json de Moguer-3d)')
+    DIST_NAT = 120.0
+    arboles, arbustos = [], []
+    ruta_nat = os.path.join(MOGUER, 'demo', 'naturaleza.json')
+    if os.path.exists(ruta_nat):
+        N = json.load(open(ruta_nat))
+        nx0, ny0 = N['cx0'], N['cy0']
+        for nombre, paso_n, destino in (('arboles', 7, arboles), ('arbustos', 6, arbustos)):
+            a = N.get(nombre) or []
+            for i in range(0, len(a), paso_n):
+                E = a[i] + nx0
+                Nn = ny0 - a[i + 2]
+                if not (caja[0] <= E <= caja[2] and caja[1] <= Nn <= caja[3]):
+                    continue
+                m = cerca_eje(E, Nn, DIST_NAT)
+                if m is None:
+                    continue
+                if m[0] < m[2] / 2 + 0.5:        # no plantar arboles en la calzada
+                    continue
+                destino.append([round(E - caja[0], 1), round(Nn - caja[1], 1),
+                                round(cota_pista(E, Nn), 2), round(a[i + 3], 3),
+                                round(a[i + 4], 3), int(a[i + 5])])
+        print(f'   {len(arboles)} arboles y {len(arbustos)} arbustos a menos de '
+              f'{DIST_NAT:.0f} m del tramo')
+    else:
+        print('   sin naturaleza.json')
+
     os.makedirs(SALIDA, exist_ok=True)
     if n_tri:
         with open(os.path.join(SALIDA, 'elementos.bin'), 'wb') as fh:
@@ -946,6 +974,8 @@ def main():
             relieve='MDT02 / ortofoto PNOA, IGN-CNIG (CC BY 4.0), via Moguer-3d',
             casas='Direccion General del Catastro, via Moguer-3d'),
         elementos=n_tri,
+        arboles=arboles,
+        arbustos=arbustos,
     )
     json.dump(usadas, open(os.path.join(SALIDA, 'fachadas.json'), 'w'), separators=(',', ':'))
     ruta_out = os.path.join(SALIDA, 'tramo.json')

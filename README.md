@@ -44,6 +44,9 @@ y abrir <http://localhost:8000/>.
 - `window.__ir(metros)` salta a un punto del tramo, llevándose consigo el piloto automático
   y los controles pasados: sirve para sacar capturas y para rodar el tramo por mitades.
 
+La luz va como en el visor de Moguer-3d: tono ACES filmic, cielo y rebote de suelo,
+sol con sombras suaves (apagadas en móvil) y niebla a 650–2.800 m.
+
 El agarre cambia con el firme (asfalto 100 %, adoquín 85 %, tierra 62 %, campo 42 %) y con
 él la velocidad punta, la frenada y lo que derrapa el coche. Rozar una fachada no clava el
 coche: rebota flojo y sigue arañando el muro.
@@ -97,6 +100,10 @@ coche: rebota flojo y sigue arañando el muro.
    rasante y si no se quedarían flotando. Lo que no tiene casa a menos de 2 m es de una
    huella que se ha quitado por pisar el eje y se descarta. Salen 116.288 triángulos, en
    `pista/elementos.bin`.
+6. **Arbolado**: el `naturaleza.json` de Moguer-3d (23.374 árboles y 41.297 arbustos
+   inventariados en el término). Se cogen los que están a menos de 120 m del eje y fuera de
+   la calzada, con su especie, su escala y su giro: 1.408 árboles (naranjos, palmeras, pinos
+   y olivos) y 2.603 arbustos, puestos a la cota de la pista y dibujados con `InstancedMesh`.
 
 ```sh
 python3 scripts/generar_pista.py          # espera Moguer-3d al lado; o MOGUER_3D=/ruta
@@ -107,8 +114,10 @@ ETRS89 huso 29N (EPSG:25829). No hace falta ninguna dependencia: solo Python.
 
 ## Lo que todavía no hay
 
-- La iglesia (`iglesia.json`) y la naturaleza (`naturaleza.json`) de Moguer-3d: palmeras,
-  naranjos y el modelo de Nuestra Señora de la Granada.
+- La iglesia (`iglesia.json`) de Moguer-3d: el modelo de Nuestra Señora de la Granada.
+- De `naturaleza.json` solo se usan árboles y arbustos; faltan el herbazal, los arroyos y
+  las láminas de agua.
+- Las aceras y los suelos (`suelos.json`).
 - Las fotos de fachada borrosas se usan tal cual. Moguer-3d sabe rehacerlas en Python y
   simularlas; aquí se coge la que trae `detalle.json` y ya.
 - Suspensión de verdad, daños, vueltas de campana, rivales y notas de tramo.

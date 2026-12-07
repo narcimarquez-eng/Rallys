@@ -142,23 +142,36 @@ function cota(x, z) {
 
 const escena = new THREE.Scene();
 escena.background = new THREE.Color(0x9fc4e8);
-escena.fog = new THREE.Fog(0xa8c6e4, 420, 1500);
+escena.fog = new THREE.Fog(0xb9d2e8, 650, 2800);   // como el visor de Moguer-3d
 const camara = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.4, 2600);
 const render = new THREE.WebGLRenderer({ antialias: true });
 const MOVIL = navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 900;
 render.setPixelRatio(Math.min(devicePixelRatio, MOVIL ? 1.25 : 2));
 render.setSize(innerWidth, innerHeight);
 render.outputColorSpace = THREE.SRGBColorSpace;
+// lo que hace que Moguer-3d no parezca una maqueta: sombras y tono filmico
+render.toneMapping = THREE.ACESFilmicToneMapping;
+render.toneMappingExposure = 1.0;
+render.shadowMap.enabled = !MOVIL;
+render.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(render.domElement);
 addEventListener('resize', () => {
   camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix();
   render.setSize(innerWidth, innerHeight);
 });
 
-escena.add(new THREE.HemisphereLight(0xcfe2f5, 0x7a6e5c, 1.25));
-const sol = new THREE.DirectionalLight(0xfff3df, 1.5);
+escena.add(new THREE.HemisphereLight(0xeef5ff, 0xb0a080, 1.35));
+const sol = new THREE.DirectionalLight(0xfff3e0, 1.85);
 sol.position.set(-180, 260, 150);
-escena.add(sol);
+sol.castShadow = !MOVIL;
+if (sol.castShadow) {
+  sol.shadow.mapSize.set(2048, 2048);
+  const c = sol.shadow.camera;
+  c.left = -140; c.right = 140; c.top = 140; c.bottom = -140; c.near = 10; c.far = 700;
+  sol.shadow.bias = -0.0008;
+  sol.shadow.normalBias = 0.06;
+}
+escena.add(sol, sol.target);
 
 const cargarTex = (u, rep) => new Promise(res => {
   new THREE.TextureLoader().load(u, t => {
@@ -602,6 +615,82 @@ const muros = [];                              // segmentos de fachada para los 
   }
   console.log(`fachadas: ${Gen.pos.length / 18} dibujadas, ${nFotos} con imagen`);
 }
+// ---------------------------------------------------------------- naturaleza
+// Los arboles y arbustos salen de naturaleza.json de Moguer-3d (su sitio, su
+// tamano y su giro). La forma no es la suya: alli son arboles generados con
+// ez-tree y aqui son tronco y copa, que es lo que aguanta un tramo de rally.
+{
+  const esp = [
+    // naranjo: tronco corto y copa densa y redonda
+    { tronco: [0.13, 0.17, 1.3], copa: 'esfera', r: 1.5, alto: 2.2, sube: 1.9,
+      cT: 0x6b5235, cC: 0x2f5a2a },
+    // palmera: tronco alto y fino, penacho
+    { tronco: [0.20, 0.28, 6.0], copa: 'penacho', r: 2.6, alto: 1.4, sube: 6.0,
+      cT: 0x8a7b5e, cC: 0x4b6b33 },
+    // pino: tronco y cono
+    { tronco: [0.17, 0.26, 3.6], copa: 'cono', r: 2.3, alto: 4.2, sube: 3.2,
+      cT: 0x5d4631, cC: 0x27482a },
+    // olivo: tronco grueso y bajo, copa plateada
+    { tronco: [0.22, 0.30, 1.1], copa: 'esfera', r: 1.8, alto: 1.9, sube: 1.7,
+      cT: 0x6f6350, cC: 0x6d7d53 },
+  ];
+  const geoCopa = (e) => {
+    if (e.copa === 'cono') return new THREE.ConeGeometry(e.r, e.alto, 7, 2);
+    if (e.copa === 'penacho') {
+      const g = new THREE.ConeGeometry(e.r, e.alto, 6, 1, true);
+      g.rotateX(Math.PI);                 // hojas caidas
+      return g;
+    }
+    const g = new THREE.SphereGeometry(e.r, 7, 5);
+    g.scale(1, e.alto / e.r, 1);
+    return g;
+  };
+  const planta = (lista, porTipo) => {
+    const grupos = new Map();
+    for (const it of lista) {
+      const t = porTipo(it);
+      if (!grupos.has(t)) grupos.set(t, []);
+      grupos.get(t).push(it);
+    }
+    return grupos;
+  };
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(),
+        S = new THREE.Vector3(), EJE = new THREE.Vector3(0, 1, 0);
+  const pon = (geo, color, items, sube, sombra) => {
+    const mat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+    const im = new THREE.InstancedMesh(geo, mat, items.length);
+    im.castShadow = sombra && render.shadowMap.enabled;
+    im.receiveShadow = false;
+    items.forEach((it, k) => {
+      const e = it[3];
+      Q.setFromAxisAngle(EJE, it[4]);
+      V.set(it[0], it[2] + sube * e, aZ(it[1]));
+      S.set(e, e, e);
+      im.setMatrixAt(k, M.compose(V, Q, S));
+    });
+    im.instanceMatrix.needsUpdate = true;
+    im.frustumCulled = true;
+    escena.add(im);
+  };
+  for (const [tp, items] of planta(P.arboles || [], it => it[5])) {
+    const e = esp[tp] || esp[0];
+    const gt = new THREE.CylinderGeometry(e.tronco[0], e.tronco[1], e.tronco[2], 6);
+    pon(gt, e.cT, items, e.tronco[2] / 2, true);
+    pon(geoCopa(e), e.cC, items, e.sube, true);
+  }
+  for (const [tp, items] of planta(P.arbustos || [], it => it[5])) {
+    if (tp === 1) {                        // cañaveral: matas altas y finas
+      const g = new THREE.ConeGeometry(0.45, 2.6, 5, 1, true);
+      pon(g, 0x7d8a4a, items, 1.3, false);
+    } else {
+      const g = new THREE.SphereGeometry(0.75, 6, 4);
+      g.scale(1, 0.8, 1);
+      pon(g, 0x4a6336, items, 0.6, false);
+    }
+  }
+  console.log(`naturaleza: ${(P.arboles || []).length} arboles, ${(P.arbustos || []).length} arbustos`);
+}
+
 // rejilla de muros, para no mirar 40.000 fachadas por fotograma
 const CEL = 24, rejilla = new Map();
 muros.forEach((m, i) => {
@@ -997,6 +1086,10 @@ function paso(ahora) {
   if (performance.now() / 1000 > avisoHasta) $('#aviso').style.opacity = 0;
 
   if ($('#mapa').style.display !== 'none') dibujaMapa();
+  if (sol.castShadow) {                    // la sombra solo cubre 280 m: va con el coche
+    sol.target.position.set(E.x, 0, E.z);
+    sol.position.set(E.x - 180, 260, E.z + 150);
+  }
   render.render(escena, camara);
   requestAnimationFrame(paso);
 }
