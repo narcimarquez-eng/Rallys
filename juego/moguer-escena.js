@@ -893,9 +893,15 @@ export class EscenaMoguer {
       g.scene.position.set(-I.centro_modelo[0], -I.centro_modelo[1], -I.centro_modelo[2]);
       const grupo = new THREE.Group();
       grupo.add(g.scene);
-      grupo.scale.setScalar(I.escala);
+      const fZ = 0.945;     // acorta ~3.5 m de largo (~63.9 m -> ~60.4 m) para despejar Calle Tras Iglesia
+      const shiftZ = -1.70; // mantiene fijo el testero este y retrae ~3.5 m el frente oeste (calzada)
+      grupo.scale.set(I.escala, I.escala, I.escala * fZ);
       grupo.rotation.y = I.giro;
-      grupo.position.set(x, I.suelo, zz);
+      grupo.position.set(
+        x + shiftZ * Math.sin(I.giro),
+        I.suelo,
+        zz + shiftZ * Math.cos(I.giro)
+      );
       this.grupoMundo.add(grupo);
       this.iglesiaCargada = true;
     } catch { /* sin iglesia */ }

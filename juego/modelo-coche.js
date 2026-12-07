@@ -137,8 +137,8 @@ export async function cargarCoche(fuente, opciones) {
     const b = new THREE.Box3().setFromObject(asiento), c = b.getCenter(new THREE.Vector3());
     // «SeatFront» (versión realista) es el asiento entero, con respaldo: los ojos, a un metro del suelo del coche.
     // «SeatCushion» (antigua) es solo el cojín: los ojos, unos 72 cm por encima.
-    const y = /^SeatFront/.test(asiento.name) ? b.min.y + 1.0 : b.max.y + 0.72;
-    ojos = new THREE.Vector3(c.x, Math.min(y, medidas.techo - 0.12), c.z - 0.12);
+    const y = /^SeatFront/.test(asiento.name) ? b.min.y + 1.0 * escala : b.max.y + 0.72 * escala;
+    ojos = new THREE.Vector3(c.x, Math.min(y, medidas.techo - 0.12 * escala), c.z - 0.12 * escala);
   } else {
     ojos = new THREE.Vector3(-medidas.via * 0.22, medidas.techo - 0.22, medidas.ejeTras + medidas.batalla * 0.45);
   }
@@ -153,7 +153,7 @@ export async function cargarCoche(fuente, opciones) {
   raiz.traverse(o => { if (!parabrisas && o.isMesh && /windshield|parabrisas/i.test(o.name)) parabrisas = new THREE.Box3().setFromObject(o); });
   let capo;
   if (esMoto) capo = null; // (la moto pone el suyo)
-  else if (parabrisas) capo = new THREE.Vector3(0, parabrisas.min.y + 0.32, parabrisas.max.z + 0.12);
+  else if (parabrisas) capo = new THREE.Vector3(0, parabrisas.min.y + 0.32 * escala, parabrisas.max.z + 0.12 * escala);
   else {
     const altoCapo = alturaEn(medidas.ejeDel) || medidas.techo * 0.65;
     capo = new THREE.Vector3(0, Math.min(medidas.techo - 0.05, altoCapo + 0.42), medidas.ejeDel - medidas.batalla * 0.15);

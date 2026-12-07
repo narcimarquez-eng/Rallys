@@ -81,7 +81,7 @@ aplicarCalidad();
 // Estado de la partida
 // ---------------------------------------------------------------------------
 let esc = null, escena = null, pista = null, obstaculos = null, coche = null, modelo = null, crono = null, camaras = null, particulas = null;
-let datosCoche = null, fuenteEsc = null, modelosEsc = {};
+let datosCoche = null, fuenteEsc = null, modelosEsc = {}, escalaModelo = 1;
 let estado = 'menu'; // menu · carga · cuenta · carrera · fin · libre
 let pausado = false, tCuenta = 0, acumulado = 0;
 const controles = new Controles($('tactil'));
@@ -513,8 +513,14 @@ let entornoCoche = null, pegatinasCoche = '';
 // Luces (luces.js): las de tu coche y en qué modo van (apagadas, cortas, largas: L, LB o 💡)
 let lucesCoche = null, lucesModo = 'apagadas', barraCoche = null;
 const NOMBRE_LUCES = { apagadas: '💡 Luces apagadas', cortas: '💡 Cortas', largas: '💡 Largas' };
+function escalaCocheActual(c) {
+  if (!esc || !esc.moguer) return 1;
+  const esMoto = !!((c && c.datos && c.datos.moto) || (c && c.archivo && /moto_/i.test(c.archivo)) || (c && c.base && c.base.datos && c.base.datos.moto));
+  return esMoto ? 1 : 0.78;
+}
 // El modelo 3D de un coche del menú (fijo, cargado de un .glb, o generado con su semilla)
 async function modeloDe(c) {
+  const escala = escalaCocheActual(c);
   if (c.kit) { // coche con preparación rally: se construye con el creador, con su kit
     textoCarga(`Preparando el coche (kit ${PREPARACIONES[c.kit].nombre}) con el creador de Hacer coches…`);
     try {
@@ -524,7 +530,7 @@ async function modeloDe(c) {
         if (!c.datos) c.datos = datosPreparados(g.datos, c.kit, PARAMS_BASE);
         grupo = g.grupo;
       } else grupo = await cocheDelCreador(c.base.id, c.kit);
-      return await cargarCoche(grupo);
+      return await cargarCoche(grupo, { escala });
     } catch (e) {
       console.warn('Preparación rally', e); aviso('No se pudo preparar el coche: va de serie (' + e.message + ')', 5000);
       return modeloDe(c.base);
@@ -536,7 +542,7 @@ async function modeloDe(c) {
     if (!c.grupo) Object.assign(c, await construirGenerado(c.semilla));
     fuente = c.grupo; c.grupo = null; // cargarCoche lo reorganiza: la próxima vez se construye de nuevo
   }
-  return cargarCoche(fuente, { girar180: c.girar180 });
+  return cargarCoche(fuente, { girar180: c.girar180, escala });
 }
 // Reflejos para la pintura y el cromo: la escena no tiene mapa de entorno y, sin él, un metalizado sale casi negro
 function ponerReflejos(objeto) {
@@ -549,7 +555,8 @@ function ponerReflejos(objeto) {
   });
 }
 async function prepararCoche() {
-  if (modelo && datosCoche === cocheCarrera() && coche && coche.pista === pista && barraCoche === !!prefs.barraFocos) {
+  const escActual = escalaCocheActual(cocheCarrera());
+  if (modelo && datosCoche === cocheCarrera() && escalaModelo === escActual && coche && coche.pista === pista && barraCoche === !!prefs.barraFocos) {
     if (pegatinasCoche !== prefs.dorsal + prefs.colorPegatinas) { // has cambiado de dorsal
       try { ponerPegatinas(modelo, { dorsal: prefs.dorsal, color: prefs.colorPegatinas }); } catch (e) { console.warn('Pegatinas', e); }
       pegatinasCoche = prefs.dorsal + prefs.colorPegatinas;
@@ -559,6 +566,7 @@ async function prepararCoche() {
   if (modelo) scene.remove(modelo.objeto);
   const c = cocheCarrera();
   modelo = await modeloDe(c);
+  escalaModelo = escalaCocheActual(c);
   ponerReflejos(modelo.objeto);
   try { ponerPegatinas(modelo, { dorsal: prefs.dorsal, color: prefs.colorPegatinas }); } catch (e) { console.warn('Pegatinas', e); }
   pegatinasCoche = prefs.dorsal + prefs.colorPegatinas;

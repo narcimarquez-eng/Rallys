@@ -90,6 +90,41 @@ def cota_local(esc, lx, lz):
     return a * (1 - ty) + b * ty
 
 
+def clean_ccw_ring(ring):
+    pts = []
+    for p in ring:
+        x, z = round(float(p[0]), 1), round(float(p[1]), 1)
+        if not pts or math.hypot(x - pts[-1][0], z - pts[-1][1]) >= 0.05:
+            pts.append([x, z])
+    if len(pts) > 1 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 0.05:
+        pts.pop()
+    if len(pts) < 3:
+        return None
+    area2 = 0.0
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        area2 += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1]
+    if abs(area2) < 1.0:
+        return None
+    if area2 < 0:
+        pts.reverse()
+    return pts
+
+
+def pt_in_poly(px, pz, ring):
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        xi, zi = ring[i]
+        xj, zj = ring[j]
+        if ((zi > pz) != (zj > pz)) and (px < (xj - xi) * (pz - zi) / ((zj - zi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
 def resample_closed(pts, step=4.5):
     n = len(pts)
     cum = [0.0]
@@ -132,9 +167,11 @@ def main():
         gy = math.floor((CY0 - z - 4125300.0) / 300.0)
         return zset.get((gx, gy))
 
-    # Load all Catastro walls + zone data
+    # Load all Catastro walls, closed building polygons, and zone data
     wall_grid = collections.defaultdict(list)
     all_walls = []
+    raw_casas = []
+    vistos_casas = set()
     street_widths = collections.defaultdict(list)
     zone_data = {}
 
@@ -155,6 +192,14 @@ def main():
             if c.get('fuera'):
                 continue
             r = c['r']
+            pts_w = clean_ccw_ring([[p[0] + zdx, p[1] + zdz] for p in r])
+            if pts_w:
+                cx_p = round(sum(p[0] for p in pts_w) / len(pts_w), 1)
+                cz_p = round(sum(p[1] for p in pts_w) / len(pts_w), 1)
+                ck = (cx_p, cz_p, len(pts_w))
+                if ck not in vistos_casas:
+                    vistos_casas.add(ck)
+                    raw_casas.append(pts_w)
             for k in range(len(r)):
                 a, bpt = r[k], r[(k + 1) % len(r)]
                 m = (a[0] + zdx, a[1] + zdz, bpt[0] + zdx, bpt[1] + zdz)
@@ -163,10 +208,10 @@ def main():
                 for cx in range(int(min(m[0], m[2]) // 30), int(max(m[0], m[2]) // 30) + 1):
                     for cz in range(int(min(m[1], m[3]) // 30), int(max(m[1], m[3]) // 30) + 1):
                         wall_grid[(cx, cz)].append(idx)
-    print(f'Loaded {len(zone_data)} urban zones, {len(all_walls)} walls', flush=True)
+    print(f'Loaded {len(zone_data)} urban zones, {len(all_walls)} walls, {len(raw_casas)} closed polygons', flush=True)
 
-    # Iglesia de Santa Maria de la Granada footprint walls
-    iglesia_walls = []
+    # Iglesia de Santa Maria de la Granada footprint (scaled in Z to match EscenaMoguer._cargarIglesia)
+    iglesia_poly = None
     ig_path = os.path.join(moguer_dir, 'iglesia.json')
     if os.path.exists(ig_path):
         ig = json.load(open(ig_path, encoding='utf-8'))
@@ -174,19 +219,30 @@ def main():
         iz = -(ig['utm'][1] - CY0)
         ang = ig.get('giro', 0.0)
         ca, sa = math.cos(ang), math.sin(ang)
-        hx, hz = 16.0, 10.0
-        corners = []
-        for sx, sz in [(-hx, -hz), (hx, -hz), (hx, hz), (-hx, hz)]:
-            corners.append((ix + sx * ca + sz * sa, iz - sx * sa + sz * ca))
-        for k in range(4):
-            a, bpt = corners[k], corners[(k + 1) % 4]
-            m = (a[0], a[1], bpt[0], bpt[1])
-            iglesia_walls.append(m)
-            idx = len(all_walls)
-            all_walls.append(m)
-            for cx in range(int(min(m[0], m[2]) // 30), int(max(m[0], m[2]) // 30) + 1):
-                for cz in range(int(min(m[1], m[3]) // 30), int(max(m[1], m[3]) // 30) + 1):
-                    wall_grid[(cx, cz)].append(idx)
+        f_z, shift_z = 0.945, -1.70
+        huella = ig.get('huella') or []
+        ring_ig = []
+        for en in huella:
+            wx, wz = en[0] - CX0, -(en[1] - CY0)
+            dx, dz = wx - ix, wz - iz
+            lx = dx * ca - dz * sa
+            lz = dx * sa + dz * ca
+            if lz > 31.0:
+                lz = 30.29 if lx > 0 else 31.75
+            lz2 = lz * f_z + shift_z
+            ring_ig.append([ix + lx * ca + lz2 * sa, iz - lx * sa + lz2 * ca])
+        iglesia_poly = clean_ccw_ring(ring_ig)
+        if iglesia_poly:
+            raw_casas.append(iglesia_poly)
+            n_ig = len(iglesia_poly)
+            for k in range(n_ig):
+                a, bpt = iglesia_poly[k], iglesia_poly[(k + 1) % n_ig]
+                m = (a[0], a[1], bpt[0], bpt[1])
+                idx = len(all_walls)
+                all_walls.append(m)
+                for cx in range(int(min(m[0], m[2]) // 30), int(max(m[0], m[2]) // 30) + 1):
+                    for cz in range(int(min(m[1], m[3]) // 30), int(max(m[1], m[3]) // 30) + 1):
+                        wall_grid[(cx, cz)].append(idx)
 
     def nearest_walls(x, z):
         cands = set()
@@ -375,7 +431,7 @@ def main():
         pts = nxt
 
     # Wall-repulsion centering between Catastro facades (14 iterations)
-    for _ in range(14):
+    for it in range(14):
         nxt = [p[:] for p in pts]
         for i in range(N):
             px, pz = pts[i]
@@ -398,18 +454,41 @@ def main():
                 push_z *= 1.2 / pl
             nxt[i][0] += push_x
             nxt[i][1] += push_z
-        # Light smoothing after repulsion
-        sm = []
-        for i in range(N):
-            a = nxt[(i - 1) % N]
-            b = nxt[i]
-            c = nxt[(i + 1) % N]
-            sm.append([b[0] * 0.72 + (a[0] + c[0]) * 0.14, b[1] * 0.72 + (a[1] + c[1]) * 0.14])
-        pts = sm
+        # Light smoothing after repulsion (skip last 3 passes to avoid cutting tight corners)
+        if it < 11:
+            sm = []
+            for i in range(N):
+                a = nxt[(i - 1) % N]
+                b = nxt[i]
+                c = nxt[(i + 1) % N]
+                sm.append([b[0] * 0.72 + (a[0] + c[0]) * 0.14, b[1] * 0.72 + (a[1] + c[1]) * 0.14])
+            pts = sm
+        else:
+            pts = nxt
 
     # Re-resample evenly (~4.5 m)
     pts = resample_closed(pts, step=4.5)
     N = len(pts)
+
+    # Final post-resample wall clearance pass (keeps resampled points clear of corners)
+    for _ in range(3):
+        for i in range(N):
+            px, pz = pts[i]
+            push_x, push_z = 0.0, 0.0
+            for idx in nearest_walls(px, pz):
+                d, qx, qz = dist_seg_pt(px, pz, *all_walls[idx])
+                if d < 2.2:
+                    nx = (px - qx) / (d if d > 1e-4 else 1.0)
+                    nz = (pz - qz) / (d if d > 1e-4 else 1.0)
+                    f = (2.2 - d) * 0.45
+                    push_x += nx * f
+                    push_z += nz * f
+            pl = math.hypot(push_x, push_z)
+            if pl > 0.6:
+                push_x *= 0.6 / pl
+                push_z *= 0.6 / pl
+            pts[i][0] += push_x
+            pts[i][1] += push_z
 
     # Rotate index 0 to the straightest wide point on Calle Andalucia so start grid is clean!
     best_idx = 0
@@ -509,8 +588,7 @@ def main():
                     vecinas.append(z2['id'])
     zonas_ruta = zonas_orden + vecinas
 
-    # Extract deduplicated muros within 32m of the centerline, excluding any segment closer than 1.95m
-    # (prevents invisible corner snags if a building polygon pokes slightly into an intersection)
+    # Export complete closed Catastro building polygons within 45m of the circuit (no holes!)
     eje_grid = collections.defaultdict(list)
     for i, p in enumerate(eje):
         eje_grid[(int(p[0] // 40), int(p[1] // 40))].append(i)
@@ -530,31 +608,47 @@ def main():
                     best = min(best, d0, d1, dm, dp)
         return best
 
-    muros_vistos = set()
-    muros = []
-    trimmed = 0
-    cand_wall_idxs = set()
-    for p in eje:
-        for cx in range(int(p[0] // 30) - 1, int(p[0] // 30) + 2):
-            for cz in range(int(p[1] // 30) - 1, int(p[1] // 30) + 2):
-                cand_wall_idxs.update(wall_grid.get((cx, cz), ()))
-    print(f'Filtering {len(cand_wall_idxs)} nearby wall segments...', flush=True)
-    for widx in cand_wall_idxs:
-        m = all_walls[widx]
-        ax, az, bx, bz = round(m[0], 2), round(m[1], 2), round(m[2], 2), round(m[3], 2)
-        if math.hypot(bx - ax, bz - az) < 0.2:
+    casas = []
+    for pts_w in raw_casas:
+        mn_x = min(p[0] for p in pts_w); mx_x = max(p[0] for p in pts_w)
+        mn_z = min(p[1] for p in pts_w); mx_z = max(p[1] for p in pts_w)
+        cands_idx = set()
+        for cx in range(int((mn_x - 45) // 40), int((mx_x + 45) // 40) + 1):
+            for cz in range(int((mn_z - 45) // 40), int((mx_z + 45) // 40) + 1):
+                cands_idx.update(eje_grid.get((cx, cz), ()))
+        if not cands_idx:
             continue
-        d = min_dist_to_axis(ax, az, bx, bz)
-        if d > 32.0:
-            continue
-        if d < 1.95:
-            trimmed += 1
-            continue
-        key = tuple(sorted([(ax, az), (bx, bz)]))
-        if key in muros_vistos:
-            continue
-        muros_vistos.add(key)
-        muros.append([ax, az, bx, bz])
+        best_v = 1e9
+        for idx in cands_idx:
+            ex, ez = eje[idx][0], eje[idx][1]
+            for px, pz in pts_w:
+                d = math.hypot(ex - px, ez - pz)
+                if d < best_v:
+                    best_v = d
+        if best_v <= 45.0:
+            casas.append(pts_w)
+
+    # Verify 0 eje points lie inside any exported polygon and measure min clearance
+    eje_inside = 0
+    final_min_clr = 99.0
+    iglesia_min_clr = 99.0
+    for pidx, pts_w in enumerate(casas):
+        mn_x = min(p[0] for p in pts_w) - 2.0; mx_x = max(p[0] for p in pts_w) + 2.0
+        mn_z = min(p[1] for p in pts_w) - 2.0; mx_z = max(p[1] for p in pts_w) + 2.0
+        n_w = len(pts_w)
+        for i in range(N):
+            ex, ez = eje[i][0], eje[i][1]
+            if ex < mn_x or ex > mx_x or ez < mn_z or ez > mx_z:
+                continue
+            if pt_in_poly(ex, ez, pts_w):
+                eje_inside += 1
+            for k in range(n_w):
+                a, bpt = pts_w[k], pts_w[(k + 1) % n_w]
+                d, _, _ = dist_seg_pt(ex, ez, a[0], a[1], bpt[0], bpt[1])
+                if d < final_min_clr:
+                    final_min_clr = d
+                if pts_w is iglesia_poly and d < iglesia_min_clr:
+                    iglesia_min_clr = d
 
     # Place 8 evenly spaced checkpoints (indices along eje; 0 is Start/Finish meta/inicio)
     n_cp = 8
@@ -666,19 +760,6 @@ def main():
             hitos.append([t['calle'], i])
             last_nm = t['calle']
 
-    # Check final wall clearance after trimming using wall_grid
-    final_min_clr = 99.0
-    muros_set = set(tuple(m) for m in muros)
-    for p in eje:
-        for idx in nearest_walls(p[0], p[1]):
-            m = all_walls[idx]
-            mk = (round(m[0], 2), round(m[1], 2), round(m[2], 2), round(m[3], 2))
-            if mk not in muros_set:
-                continue
-            d, _, _ = dist_seg_pt(p[0], p[1], *mk)
-            if d < final_min_clr:
-                final_min_clr = d
-
     # Check max turn angle along resampled loop
     max_turn = 0.0
     for i in range(N):
@@ -703,7 +784,7 @@ def main():
         'hitos': hitos,
         'curvas': curvas,
         'desvios': desvios,
-        'muros': muros,
+        'casas': casas,
         'zonasRuta': zonas_ruta,
     }
 
@@ -713,9 +794,9 @@ def main():
 
     print(f'Circuito generado: {destino} ({os.path.getsize(destino)/1024:.1f} KB)')
     print(f'  Largo: {cum_m:.1f} m, puntos eje: {N}, fuera de zonas: {out_zones}')
-    print(f'  Min distancia a muros: {final_min_clr:.2f} m (esquinas recortadas: {trimmed}), max giro por paso: {max_turn:.1f} deg')
+    print(f'  Min distancia a casas: {final_min_clr:.2f} m (Iglesia: {iglesia_min_clr:.2f} m, eje dentro: {eje_inside}), max giro: {max_turn:.1f} deg')
     print(f'  Controles: {controles}')
-    print(f'  Curvas (chevrons): {len(curvas)}, Desvios (vallas): {len(desvios)}, Muros: {len(muros)}, Zonas ruta: {len(zonas_ruta)}')
+    print(f'  Curvas (chevrons): {len(curvas)}, Desvios (vallas): {len(desvios)}, Casas: {len(casas)}, Zonas ruta: {len(zonas_ruta)}')
     seq = []
     for t in tramos:
         if not seq or seq[-1][0] != t['calle']:
