@@ -458,7 +458,13 @@ window.__ir = m => {
   const a = eje[t.i], b = eje[Math.min(t.i + 1, eje.length - 1)];
   E.x = a.x; E.z = a.z; E.vx = 0; E.vz = 0;
   E.rumbo = Math.atan2(b.x - a.x, b.z - a.z);
-  return { calle: t.calle, firme: t.firme, m: t.m, ancho: t.ancho, cota: +a.y.toFixed(1) };
+  // el salto deja el tramo a medias: hay que llevarse con el coche el punto de
+  // mira del piloto automático y los controles ya pasados, o el piloto da media
+  // vuelta a buscar la salida y la meta no cuenta.
+  autoI = t.i;
+  E.control = CONTROLES.filter(c => c.i <= t.i).length;
+  return { calle: t.calle, firme: t.firme, m: t.m, ancho: t.ancho, cota: +a.y.toFixed(1),
+           control: E.control + '/' + CONTROLES.length };
 };
 const CONTROLES = P.controles.map(i => ({ i, p: eje[i] }));
 // puertas de control: dos postes y una pancarta sobre la carretera
