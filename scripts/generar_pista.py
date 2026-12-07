@@ -12,7 +12,10 @@ Junta tres fuentes:
 Salida: pista/tramo.json (+ pista/orto.jpg), que es lo que carga index.html.
 """
 import base64
+import array
 import collections
+import gzip
+import struct
 import heapq
 import json
 import math
@@ -59,7 +62,7 @@ FIRME = {
 }
 ANCHO_DEF = {'track': 4.5, 'path': 3.5, 'pedestrian': 6.0}
 MARGEN = 110.0   # m de terreno a cada lado del eje
-PASO_TERRENO = 10.0
+PASO_TERRENO = 5.0    # el MDT02 es de 2 m; 5 m es el equilibrio malla/tamano
 
 
 def utm29(lat, lon):
@@ -243,6 +246,18 @@ def huellas_cerca(moguer, caja):
                 vistas.add(marca)
                 salida.append(pts)
     return salida
+
+
+def en_poligono(x, y, pts):
+    dentro = False
+    j = len(pts) - 1
+    for i in range(len(pts)):
+        xi, yi = pts[i]
+        xj, yj = pts[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            dentro = not dentro
+        j = i
+    return dentro
 
 
 def rejilla_huellas(huellas, celda=20):
@@ -445,7 +460,7 @@ def main():
     # la malla de fondo.json se recorre de norte a sur: la fila 0 es la del norte
     fy1 = fy + fny * fpaso
 
-    def cota(x, y):
+    def cota_fondo(x, y):
         gx = (x - fx) / fpaso - 0.5
         gy = (fy1 - y) / fpaso - 0.5
         i, j = math.floor(gx), math.floor(gy)
@@ -456,6 +471,31 @@ def main():
         z00, z10 = z[j * fnx + i], z[j * fnx + i + 1]
         z01, z11 = z[(j + 1) * fnx + i], z[(j + 1) * fnx + i + 1]
         return (z00 * (1 - tx) + z10 * tx) * (1 - ty) + (z01 * (1 - tx) + z11 * tx) * ty
+
+    # El relieve fino: el MDT02 de 2 m del propio Moguer-3d (datos/mdt02_moguer.tif).
+    # Cubre E 690047-694647 / N 4125300-4129700; fuera de ahi (el norte de las
+    # marismas) se sigue con la malla de 10 m del fondo.
+    mdt = None
+    ruta_mdt = os.path.join(MOGUER, 'datos', 'mdt02_moguer.tif')
+    if os.path.exists(ruta_mdt):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from mdt02 import MDT02
+            mdt = MDT02(ruta_mdt)
+            print(f'   relieve del MDT02 de {mdt.paso:.0f} m ({mdt.w}x{mdt.h})')
+        except Exception as e:
+            print(f'   sin MDT02 ({e}), se sigue con la malla de 10 m')
+
+    if mdt is not None:
+        mx0, my1 = mdt.x0, mdt.y0
+        mx1, my0 = mdt.x0 + mdt.w * mdt.paso, mdt.y0 - mdt.h * mdt.paso
+
+        def cota(x, y):
+            if mx0 + 2 < x < mx1 - 2 and my0 + 2 < y < my1 - 2:
+                return mdt.cota(x, y)
+            return cota_fondo(x, y)
+    else:
+        cota = cota_fondo
 
     # perfil del eje, suavizado: una carretera no copia cada diente de la malla de 10 m
     perfil = suavizar([cota(x, y) for x, y in eje], 10)
@@ -537,6 +577,7 @@ def main():
     print(f'   malla {nx}x{ny} cada {PASO_TERRENO:.0f} m')
 
     print('5. casas y fachadas')
+    quitadas = []   # huellas borradas por pisar el eje: sus elementos tambien sobran
     DIST_FACHADA = 42.0      # solo las fachadas que se ven desde el tramo llevan imagen
     usadas = {}
     _cache_img = {}
@@ -622,6 +663,7 @@ def main():
                     continue
                 if pisa_el_eje(pts):
                     sobre_eje += 1
+                    quitadas.append(pts)
                     continue
                 vistas.add(marca)
                 f = fotos.get(ref) or {}
@@ -674,6 +716,7 @@ def main():
             continue
         if pisa_el_eje(pts):
             sobre_eje += 1
+            quitadas.append(pts)
             continue
         casas.append(dict(r=[[round(x, 1), round(y, 1)] for x, y in pts],
                           b=round(c['b'], 2), h=round(c['h'], 2), bc=round(c['b'], 2),
@@ -722,7 +765,161 @@ def main():
     if controles[-1] != len(tramos) - 1:
         controles.append(len(tramos) - 1)
 
+    # ------------------------------------------------------------------
+    print('7. balcones, rejas y cornisas (elementos.glb de Moguer-3d)')
+    DIST_ELEM = 45.0
+
+    # El terreno del corredor esta rebajado a la rasante de la carretera y las casas
+    # se anclan a el, asi que los elementos (que vienen en su cota original del
+    # Catastro) hay que bajarlos lo mismo que su casa o se quedan volando.
+    def cota_pista(x, y):
+        i = (x - caja[0]) / PASO_TERRENO
+        j = (y - caja[1]) / PASO_TERRENO
+        i0 = max(0, min(nx - 2, int(i)))
+        j0 = max(0, min(ny - 2, int(j)))
+        ti, tj = i - i0, j - j0
+        z00 = zs[j0 * nx + i0]; z10 = zs[j0 * nx + i0 + 1]
+        z01 = zs[(j0 + 1) * nx + i0]; z11 = zs[(j0 + 1) * nx + i0 + 1]
+        return (z00 * (1 - ti) + z10 * ti) * (1 - tj) + (z01 * (1 - ti) + z11 * ti) * tj
+
+    # Cada elemento va atado a SU casa: la que tiene la fachada mas cerca (no la del
+    # centroide mas cercano, que en las manzanas largas es la de al lado). La casa se
+    # ancla al terreno rebajado a la rasante, asi que el elemento baja lo mismo que
+    # ella. Lo que no tiene casa a menos de 2 m es de una huella que ya no esta
+    # (pisaba el eje) y se tira: si no, se queda la reja colgada en el aire.
+    CERCA_CASA = 2.0
+    rej_mur = collections.defaultdict(list)
+    for ic, c in enumerate(casas):
+        pr = c['r']
+        cxm = sum(q[0] for q in pr) / len(pr)
+        cym = sum(q[1] for q in pr) / len(pr)
+        bb = c.get('bc', c['b'])
+        c['_baja'] = min(bb, cota_pista(cxm, cym)) - bb          # <= 0
+        for k in range(len(pr)):
+            ax1, ay1 = pr[k]
+            bx1, by1 = pr[(k + 1) % len(pr)]
+            paso1 = max(1, int(math.hypot(bx1 - ax1, by1 - ay1) // 6) + 1)
+            for t1 in range(paso1 + 1):
+                u1 = t1 / paso1
+                px1 = ax1 + (bx1 - ax1) * u1
+                py1 = ay1 + (by1 - ay1) * u1
+                rej_mur[(int(px1 // 6), int(py1 // 6))].append((px1, py1, ic))
+
+    def casa_de(x, y):
+        mejor, dm = None, CERCA_CASA ** 2
+        cx1, cy1 = int(x // 6), int(y // 6)
+        for dx1 in (-1, 0, 1):
+            for dy1 in (-1, 0, 1):
+                for px1, py1, ic in rej_mur.get((cx1 + dx1, cy1 + dy1), ()):
+                    d1 = (x - px1) ** 2 + (y - py1) ** 2
+                    if d1 < dm:
+                        dm, mejor = d1, ic
+        return mejor
+
+    el_pos = bytearray()
+    el_col = bytearray()
+    el_idx = array.array('I')
+    vistos_v = {}
+    n_tri = 0
+    zonas_el = 0
+    if os.path.isdir(zd):
+        for z in sorted(os.listdir(zd)):
+            pd = os.path.join(zd, z, 'detalle.json')
+            pb = os.path.join(zd, z, 'base.json')
+            if not (os.path.exists(pd) and os.path.exists(pb)):
+                continue
+            esc = json.load(open(pb))['escena']
+            bb = (esc.get('zona') or {}).get('bbox')
+            if not bb:
+                continue
+            cE, cN = (bb[0] + bb[2]) / 2.0, (bb[1] + bb[3]) / 2.0
+            if not (caja[0] - 220 < cE < caja[2] + 220 and caja[1] - 220 < cN < caja[3] + 220):
+                continue
+            el = (json.load(open(pd)) or {}).get('elementos')
+            if not el:
+                continue
+            crudo = base64.b64decode(el.get('gz') or el.get('glb'))
+            if el.get('gz'):
+                crudo = gzip.decompress(crudo)
+            largo = struct.unpack('<I', crudo[8:12])[0]
+            off, trozos = 12, []
+            while off < largo:
+                clen, ctipo = struct.unpack('<II', crudo[off:off + 8])
+                off += 8
+                trozos.append((ctipo, crudo[off:off + clen]))
+                off += clen
+            gj = json.loads(trozos[0][1].decode('utf8').rstrip('\x00 '))
+            BIN = trozos[1][1]
+            if not gj.get('meshes') or not gj['meshes'][0].get('primitives'):
+                continue
+            prim = gj['meshes'][0]['primitives'][0]
+            if prim.get('mode', 4) != 4 or 'indices' not in prim:
+                continue
+
+            def lee(i):
+                ac = gj['accessors'][i]
+                bv = gj['bufferViews'][ac['bufferView']]
+                ini = bv.get('byteOffset', 0) + ac.get('byteOffset', 0)
+                n = ac['count']
+                if ac['componentType'] == 5125:
+                    return struct.unpack_from(f'<{n}I', BIN, ini)
+                if ac['componentType'] == 5123:
+                    return struct.unpack_from(f'<{n}H', BIN, ini)
+                if ac['componentType'] == 5126:
+                    k = {'VEC3': 3, 'VEC4': 4, 'SCALAR': 1}[ac['type']]
+                    return struct.unpack_from(f'<{n * k}f', BIN, ini)
+                if ac['componentType'] == 5121:
+                    k = {'VEC3': 3, 'VEC4': 4, 'SCALAR': 1}[ac['type']]
+                    return BIN[ini:ini + n * k]
+                raise ValueError(ac['componentType'])
+
+            idx = lee(prim['indices'])
+            pos = lee(prim['attributes']['POSITION'])
+            colbytes = lee(prim['attributes']['COLOR_0']) if 'COLOR_0' in prim['attributes'] else None
+            # la malla va en coordenadas de la zona: E = x + centro, N = centro - z
+            antes = n_tri
+            for t in range(0, len(idx), 3):
+                a, b, c2 = idx[t], idx[t + 1], idx[t + 2]
+                cx = (pos[a * 3] + pos[b * 3] + pos[c2 * 3]) / 3.0 + cE
+                cz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c2 * 3 + 2]) / 3.0
+                cy = cN - cz
+                m = cerca_eje(cx, cy, DIST_ELEM)
+                if m is None:
+                    continue
+                ic = casa_de(cx, cy)
+                if ic is None:
+                    continue
+                baja = casas[ic]['_baja']
+                for v in (a, b, c2):
+                    vx3 = round(pos[v * 3] + cE - caja[0], 3)
+                    vy3 = round(pos[v * 3 + 1] + baja, 3)
+                    vz3 = round((cN - pos[v * 3 + 2]) - caja[1], 3)
+                    cc3 = bytes(colbytes[v * 4:v * 4 + 3]) if colbytes else b'\xc8\xc8\xc8'
+                    llave = (vx3, vy3, vz3, cc3)
+                    k3 = vistos_v.get(llave)
+                    if k3 is None:
+                        k3 = len(vistos_v)
+                        vistos_v[llave] = k3
+                        el_pos += struct.pack('<3f', vx3, vy3, vz3)
+                        el_col += cc3
+                    el_idx.append(k3)
+                n_tri += 1
+            if n_tri > antes:
+                zonas_el += 1
+    print(f'   {n_tri} triangulos y {len(vistos_v)} vertices de {zonas_el} zonas '
+          f'({(len(el_pos) + len(el_col) + len(el_idx) * 4) / 1e6:.1f} MB)')
+
     os.makedirs(SALIDA, exist_ok=True)
+    if n_tri:
+        with open(os.path.join(SALIDA, 'elementos.bin'), 'wb') as fh:
+            fh.write(struct.pack('<II', len(vistos_v), n_tri))
+            fh.write(el_pos)                      # 3 float32 por vertice
+            fh.write(el_col)                      # 3 bytes por vertice
+            fh.write(el_idx.tobytes())            # 3 uint32 por triangulo
+    rel = array.array('h', (max(-32000, min(32000, int(round(v * 100)))) for v in zs))
+    if sys.byteorder != 'little':
+        rel.byteswap()
+    open(os.path.join(SALIDA, 'terreno.bin'), 'wb').write(rel.tobytes())
     orto = fondo.get('orto')
     if orto:
         open(os.path.join(SALIDA, 'orto.jpg'), 'wb').write(base64.b64decode(orto))
@@ -739,14 +936,16 @@ def main():
         tramos=tramos,
         controles=controles,
         hitos=[[n, i] for n, i in hitos],
-        terreno=dict(nx=nx, ny=ny, paso=PASO_TERRENO, z=zs,
+        terreno=dict(nx=nx, ny=ny, paso=PASO_TERRENO, bin='terreno.bin',
                      orto=dict(utm=[fx, fy], paso=fpaso, nx=fnx, ny=fny)),
-        casas=[{k: v for k, v in relativa(c, caja).items() if k != 'marca'}
+        casas=[{k: v for k, v in relativa(c, caja).items()
+                if k != 'marca' and not k.startswith('_')}
                for c in casas],
         fuentes=dict(
             calles='OpenStreetMap (ODbL)',
             relieve='MDT02 / ortofoto PNOA, IGN-CNIG (CC BY 4.0), via Moguer-3d',
             casas='Direccion General del Catastro, via Moguer-3d'),
+        elementos=n_tri,
     )
     json.dump(usadas, open(os.path.join(SALIDA, 'fachadas.json'), 'w'), separators=(',', ':'))
     ruta_out = os.path.join(SALIDA, 'tramo.json')

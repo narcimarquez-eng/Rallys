@@ -49,7 +49,8 @@ coche: rebota flojo y sigue arañando el muro.
 ## Cómo se hace la pista
 
 `scripts/generar_pista.py` junta tres fuentes y escribe `pista/tramo.json` (3,9 MB),
-`pista/fachadas.json` (6,8 MB) y `pista/orto.jpg`:
+`pista/fachadas.json` (6,8 MB), `pista/terreno.bin`, `pista/elementos.bin` y
+`pista/orto.jpg`:
 
 1. **Trazado**: el callejero completo de OpenStreetMap (`datos/osm_calles.json`, bajado de
    Overpass; el script lo baja solo si falta). Hace falta el de OSM y no el de Moguer-3d
@@ -66,9 +67,12 @@ coche: rebota flojo y sigue arañando el muro.
    con las fachadas, se busca el trozo libre y el eje se corre a su centro (como el `off`
    medido de Moguer-3d). La calzada se recorta luego a lo que de verdad queda libre a cada
    lado, y puede ser asimétrica. El tipo de vía de OSM da el firme y el agarre.
-3. **Relieve y ortofoto**: el fondo de Moguer-3d (`demo/fondo.json`, malla de 10 m del MDT02
-   y ortofoto PNOA de todo el término). El perfil del eje se suaviza y el terreno se hunde
-   a la rasante de la carretera en una franja de 14 m, para que el firme no corte la malla.
+3. **Relieve y ortofoto**: el **MDT02 de 2 m** de Moguer-3d (`datos/mdt02_moguer.tif`, un
+   GeoTIFF float32 en tiles con deflate y predictor 3, que `scripts/mdt02.py` lee sin más
+   dependencias), remuestreado a una malla de 5 m, con la ortofoto PNOA de `demo/fondo.json`
+   encima. Al norte de N 4129700, que es donde acaba el recorte del MDT02, se sigue con la
+   malla de 10 m del fondo. El perfil del eje se suaviza y el terreno se hunde a la rasante
+   de la carretera en una franja de 14 m, para que el firme no corte la malla.
 4. **Casas y fachadas**: las partes de edificio del Catastro de las zonas de Moguer-3d por
    donde pasa el tramo (12.557 en el corredor), más las casas sueltas del campo. Cada casa
    que da a una calle lleva **la fachada reconstruida de Moguer-3d**:
@@ -83,6 +87,14 @@ coche: rebota flojo y sigue arañando el muro.
 
    El resto de muros van con el color de pared y de zócalo sacado de la foto. Las fachadas
    son los muros con los que choca el coche.
+5. **Balcones, rejas y cornisas**: el `elementos.glb` de cada zona de Moguer-3d (la malla
+   que él saca de cada foto), dentro de `detalle.json`. El generador lo descomprime, lee el
+   GLB a mano (un solo `geometry_0` de triángulos con `POSITION` y `COLOR_0`), se queda con
+   los triángulos que se ven desde el tramo y ata cada uno a la casa que tiene la fachada
+   más cerca, para bajarlo lo mismo que a ella: el terreno del corredor está rebajado a la
+   rasante y si no se quedarían flotando. Lo que no tiene casa a menos de 2 m es de una
+   huella que se ha quitado por pisar el eje y se descarta. Salen 116.288 triángulos, en
+   `pista/elementos.bin`.
 
 ```sh
 python3 scripts/generar_pista.py          # espera Moguer-3d al lado; o MOGUER_3D=/ruta
@@ -93,11 +105,10 @@ ETRS89 huso 29N (EPSG:25829). No hace falta ninguna dependencia: solo Python.
 
 ## Lo que todavía no hay
 
-- **Balcones, rejas y huecos en 3D**: Moguer-3d los saca de cada foto y los exporta en
-  `elementos.glb` por zona. Aquí las fachadas son planas (la imagen ya trae los balcones
-  pintados); traerse el GLB de las zonas del tramo es el siguiente paso.
-- **Cornisas y aleros**: las fachadas acaban a hueso contra el cielo.
-- Relieve de 2 m (el MDT02 completo está en Moguer-3d) en lugar de la malla de 10 m.
+- La iglesia (`iglesia.json`) y la naturaleza (`naturaleza.json`) de Moguer-3d: palmeras,
+  naranjos y el modelo de Nuestra Señora de la Granada.
+- Las fotos de fachada borrosas se usan tal cual. Moguer-3d sabe rehacerlas en Python y
+  simularlas; aquí se coge la que trae `detalle.json` y ya.
 - Suspensión de verdad, daños, vueltas de campana, rivales y notas de tramo.
 
 ## Fuentes

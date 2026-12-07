@@ -73,6 +73,13 @@ $('#cargaTxt').textContent = 'montando el terreno…';
 // Coordenadas del juego: x = este, z = -norte (metros, origen en la esquina SO del corredor).
 const [OX, OY] = P.origen;
 const T = P.terreno, NX = T.nx, NY = T.ny, TP = T.paso;
+// el relieve va aparte y en binario: con el MDT02 de 2 m son medio millon de cotas
+if (T.bin) {
+  const b16 = new Int16Array(await (await fetch('pista/' + T.bin)).arrayBuffer());
+  const zf = new Float32Array(b16.length);
+  for (let k = 0; k < b16.length; k++) zf[k] = b16[k] / 100;
+  T.z = zf;
+}
 const ALTO_MAX = (NY - 1) * TP;
 const aZ = n => ALTO_MAX - n;          // norte local -> z del mundo
 
@@ -115,6 +122,10 @@ const cargarTex = (u, rep) => new Promise(res => {
   }, undefined, () => res(null));
 });
 const FACHADAS = await (await fetch('pista/fachadas.json')).json().catch(() => ({}));
+// balcones, rejas y cornisas que Moguer-3d saca de cada foto (su elementos.glb por
+// zona, ya recortado a lo que se ve desde el tramo y pasado a binario llano)
+const ELEM = await fetch('pista/elementos.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+const ELEMENTOS_OK = !!(ELEM && ELEM.byteLength > 8);
 const [orto, texAsfalto, texTierra, texAdoquin, texLosas] = await Promise.all([
   cargarTex('pista/orto.jpg'), cargarTex('texturas/suelo_asfalto.jpg'),
   cargarTex('texturas/suelo_acera.jpg'), cargarTex('texturas/suelo_adoquin.jpg'),
@@ -443,8 +454,10 @@ const muros = [];                              // segmentos de fachada para los 
     escena.add(new THREE.Mesh(gg, new THREE.MeshLambertMaterial({
       map: TEXG, vertexColors: true, side: THREE.DoubleSide })));
   }
-  // rejas y balcones en 3D: losa y barandilla de barrotes, como los de Moguer-3d
-  if (herrajes.length) {
+  // rejas y balcones en 3D: losa y barandilla de barrotes. Es el apaño de aquí,
+  // solo para lo que no cubre el elementos.glb de Moguer-3d (que es el bueno:
+  // la malla que él saca de cada foto, con su cornisa, su reja y su balcón).
+  if (herrajes.length && !ELEMENTOS_OK) {
     const hp = [], hc = [];
     const negro = new THREE.Color(0x15171a), piedra = new THREE.Color(0xd8d2c4);
     const mete = (p, cc) => { hp.push(...p); hc.push(cc.r, cc.g, cc.b); };
@@ -490,6 +503,30 @@ const muros = [];                              // segmentos de fachada para los 
     gh.computeVertexNormals();
     escena.add(new THREE.Mesh(gh, new THREE.MeshLambertMaterial({ vertexColors: true })));
     console.log(`herrajes: ${herrajes.length} rejas y balcones`);
+  }
+  if (ELEMENTOS_OK) {
+    const cab = new Uint32Array(ELEM, 0, 2);
+    const nv = cab[0], nt = cab[1];
+    let o = 8;
+    const pos3 = new Float32Array(ELEM.slice(o, o + nv * 12)); o += nv * 12;
+    const col3 = new Uint8Array(ELEM, o, nv * 3); o += nv * 3;
+    const idx3 = new Uint32Array(ELEM.slice(o, o + nt * 12));
+    // vienen en (x, cota, norte): el mundo del juego usa z = -norte
+    for (let k = 0; k < nv; k++) pos3[k * 3 + 2] = aZ(pos3[k * 3 + 2]);
+    const colf = new Float32Array(nv * 3);
+    const sc = new THREE.Color();
+    for (let k = 0; k < nv; k++) {
+      sc.setRGB(col3[k * 3] / 255, col3[k * 3 + 1] / 255, col3[k * 3 + 2] / 255, THREE.SRGBColorSpace);
+      colf[k * 3] = sc.r; colf[k * 3 + 1] = sc.g; colf[k * 3 + 2] = sc.b;
+    }
+    const ge = new THREE.BufferGeometry();
+    ge.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3));
+    ge.setAttribute('color', new THREE.Float32BufferAttribute(colf, 3));
+    ge.setIndex(new THREE.Uint32BufferAttribute(idx3, 1));
+    ge.computeVertexNormals();
+    escena.add(new THREE.Mesh(ge, new THREE.MeshLambertMaterial({
+      vertexColors: true, flatShading: true, side: THREE.DoubleSide })));
+    console.log(`elementos.glb de Moguer-3d: ${nt} triangulos, ${nv} vertices`);
   }
   let nFotos = 0;
   for (const [ref, gf] of fotosGeo) {
