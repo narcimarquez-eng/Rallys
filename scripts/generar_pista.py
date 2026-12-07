@@ -658,7 +658,13 @@ def main():
                             fn=[[round(n[0], 3), round(n[1], 3)] for n in F.get('fn', [])],
                             ft=round(F.get('ft') or 0, 2), fo=round(F.get('fo') or 0, 2),
                             asp=inf.get('asp'), v=inf.get('v'), veces=inf.get('veces'),
-                            hf=inf.get('hf')))
+                            hf=inf.get('hf'),
+                            # huecos, rejas y balcones que Moguer-3d saca de la foto:
+                            # sin ellos la fachada es la foto plana, con los vanos
+                            # pintados y los peatones y manchas que trae la foto
+                            el=[{k2: (round(v2, 4) if isinstance(v2, float) else v2)
+                                 for k2, v2 in x.items()}
+                                for x in (inf.get('elementos') or [])]))
                     if fach:
                         casa['fach'] = fach
                 casas.append(casa)
