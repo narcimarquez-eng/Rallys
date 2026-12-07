@@ -1,5 +1,14 @@
 [
   {
+    "id": "moguer",
+    "nombre": "Circuito de Moguer",
+    "icono": "🏛",
+    "tipo": "moguer",
+    "pista": "escenarios/moguer-circuito.json",
+    "moguerBase": "https://narcimarquez-eng.github.io/Moguer-3d/demo/",
+    "desc": "Circuito urbano y rural real dentro de Moguer 3D: Plaza del Cabildo, Calle Andalucía, Iglesia de Santa María de la Granada, calles encaladas con balcones y ronda exterior."
+  },
+  {
     "id": "campos",
     "nombre": "Campos de Castilla",
     "icono": "🌾",

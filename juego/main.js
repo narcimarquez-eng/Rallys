@@ -5,10 +5,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Grabadora, codificar, decodificar, Fantasma } from './fantasma.js';
 import { versionEscenario, configOnline, mejorLocal, guardarLocal, clasificacion, fantasmaOnline, subirVuelta } from './clasificacion.js';
 import { Escena3D } from '../vendor/mundos/js/escena-3d.js';
+import { EscenaMoguer, resolverMoguerBase } from './moguer-escena.js';
 import { Pista, SUPERFICIES } from './pista.js';
+import { PistaMoguer } from './moguer-pista.js';
 import { Coche, PARAMS_BASE } from './coche.js';
 import { PREPARACIONES, admitePreparacion, datosPreparados, separarId } from './preparacion.js';
 import { Obstaculos } from './obstaculos.js';
+import { ObstaculosMoguer } from './moguer-obstaculos.js';
 import { cargarCoche, colocarCoche } from './modelo-coche.js';
 import { Cronometro, fmt, leerRecords } from './cronometro.js';
 import { Camaras } from './camaras.js';
@@ -329,6 +332,42 @@ function b64ABuffer(b64) { const s = atob(b64), u = new Uint8Array(s.length); fo
 
 async function cargarEscenario(s) {
   let datos;
+  if (s.tipo === 'moguer') {
+    const r = await fetch(url(s.pista));
+    if (!r.ok) throw new Error('No se pudo descargar el circuito de Moguer (' + r.status + ')');
+    const D = await r.json();
+    const moguerBase = await resolverMoguerBase(s.moguerBase, RAIZ);
+    const N = D.eje.length;
+    const puntos = D.eje.map(p => ({ x: p[0], z: p[1] }));
+    const angSeg = i => {
+      const a = D.eje[i], b = D.eje[(i + 1) % N];
+      return Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
+    };
+    const iSal = D.salida || 0;
+    const trSal = D.tramos[Math.min(iSal, D.tramos.length - 1)] || {};
+    const elementos = [
+      { id: 'moguer_inicio', tipo: 'inicio', x: D.eje[iSal][0], y: 0, z: D.eje[iSal][1], rotY: angSeg(iSal), props: {} },
+      { id: 'moguer_meta', tipo: 'meta', x: D.eje[iSal][0], y: 0, z: D.eje[iSal][1], rotY: angSeg(iSal), props: { ancho: (trSal.ancho || 8) + 0.8 } },
+      ...D.controles.map((idx, k) => {
+        const p = D.eje[idx], tr = D.tramos[Math.min(idx, D.tramos.length - 1)] || {};
+        return { id: 'moguer_cp_' + k, tipo: 'checkpoint', x: p[0], y: 0, z: p[1], rotY: angSeg(idx), props: { orden: k + 1, ancho: (tr.ancho || 8) + 0.8 } };
+      }),
+    ];
+    return {
+      escenario: {
+        id: s.id,
+        nombre: s.nombre,
+        moguer: true,
+        moguerBase,
+        datos: D,
+        terreno: { tam: 3000, agua: { activa: false } },
+        ambiente: { hora: 12, niebla: 0.22, cielo: 'moguer' },
+        caminos: [{ id: 'moguer', ancho: 7, cerrado: D.cerrado !== false, puntos, barreras: [] }],
+        elementos,
+      },
+      modelos: {},
+    };
+  }
   if (s.plantilla) {
     const e = E.crear({ plantilla: s.plantilla, semilla: s.semilla, nombre: s.nombre });
     e.id = s.id; return { escenario: e, modelos: {} };
@@ -359,7 +398,7 @@ async function empezarPartida(enGrupo) {
       const res = await cargarEscenario(elegidoEsc);
       esc = res.escenario; modelosEsc = res.modelos || {}; fuenteEsc = elegidoEsc;
       if (!esc.caminos.some(c => !E.esRio(c) && c.puntos.length >= 2)) aviso('Este escenario no tiene caminos: se corre campo a través y sin controles.');
-      construirEscena();
+      await construirEscena();
     }
     aplicarTiempo();
     textoCarga('Cargando el coche…');
@@ -385,10 +424,30 @@ async function empezarPartida(enGrupo) {
   }
 }
 
-function construirEscena() {
+async function construirEscena() {
+  if (escena && escena.dispose) escena.dispose();
   if (escena) { scene.clear(); }
   if (publico) { publico.quitar(); publico = null; claveP = null; }
   aplicarCalidad();
+  if (esc.moguer) {
+    textoCarga('Cargando calles, casas y fachadas de Moguer 3D…');
+    escena = new EscenaMoguer({
+      scene, renderer, calidad: prefs.calidad, moguerBase: esc.moguerBase,
+      alAviso: t => setTimeout(() => aviso(t), 0),
+      onArboles: lista => { if (obstaculos && obstaculos.agregarArboles) obstaculos.agregarArboles(lista); },
+    });
+    await escena.construir(esc);
+    if (prefs.hora !== '') escena.setHora(+prefs.hora);
+    escena.setNiebla(Math.min(esc.ambiente.niebla, 0.45));
+    particulas = new Particulas(scene); redimensionar();
+    pista = new PistaMoguer(esc, escena);
+    marcas = new Marcas(scene, pista); tiempo = null; claveTiempo = null;
+    presas = null;
+    obstaculos = new ObstaculosMoguer(esc, pista);
+    camaras = new Camaras(camara, pista);
+    dibujarMapaBase();
+    return;
+  }
   escena = new Escena3D({
     scene, renderer, editor: false, calidad: prefs.calidad, arbolesRealistas: true, texturasSuelo: true, pueblosReales: true,
     etiquetas: false, mostrarAreas: false,
@@ -736,7 +795,8 @@ function actualizarHUD(forzar) {
   $('h-marcha').textContent = coche.atras ? 'R' : coche.marcha;
   $('h-rpm').firstChild.style.width = Math.round((coche.rpm - coche.p.rpmRalenti) / (coche.p.rpmCorte - coche.p.rpmRalenti) * 100) + '%';
   const sup = supActual();
-  $('h-superficie').textContent = ((SUPERFICIES[sup] || {}).nombre || sup) + (pista.lluvia && (SUPERFICIES[sup] || {}).mojado ? ' mojado' : '');
+  const calle = pista.calleEn ? pista.calleEn(coche.x, coche.z) : '';
+  $('h-superficie').textContent = (calle ? calle + ' · ' : '') + ((SUPERFICIES[sup] || {}).nombre || sup) + (pista.lluvia && (SUPERFICIES[sup] || {}).mojado ? ' mojado' : '');
   if (modoGrupo) pintarPuestos();
 }
 function supActual() {
@@ -811,8 +871,9 @@ function bucle(ahora) {
   if (estado === 'menu' || estado === 'carga' || !coche || !escena) {
     if (escena && estado === 'menu') { // de fondo, el escenario girando despacio
       const t = ahora / 1000 * 0.05, s = puntoSalida();
-      camara.position.set(s.x + Math.cos(t) * 60, E.alturaEn(esc, s.x, s.z) + 25, s.z + Math.sin(t) * 60);
-      camara.lookAt(s.x, E.alturaEn(esc, s.x, s.z) + 2, s.z);
+      const yFondo = esc && esc.moguer ? pista.consultar(s.x, s.z).y : E.alturaEn(esc, s.x, s.z);
+      camara.position.set(s.x + Math.cos(t) * 60, yFondo + 25, s.z + Math.sin(t) * 60);
+      camara.lookAt(s.x, yFondo + 2, s.z);
       escena.actualizar(dt, camara); renderer.render(scene, camara);
     }
     return;
@@ -884,17 +945,28 @@ function bucle(ahora) {
 
 // Piloto automático (para pruebas y demostraciones): apunta a la pista unos metros por delante y frena antes de las curvas
 let autopiloto = false, camaraFija = null; // camaraFija: { desde: [x,y,z], mira: [x,y,z] } (capturas)
+let _autoAtasco = 0;
 function pilotoAuto() {
   const p = pista.caminos[0];
   if (!p) return { gas: 0, freno: 0, giro: 0, manoFreno: false };
   const pr = pista.proyectar(p, coche.x, coche.z, 40) || pista.masCercano(coche.x, coche.z).pr;
-  const v = coche.velocidad, q = pista.puntoEn(p, pr.d + 9 + v * 0.7);
+  const v = coche.velocidad;
+  const urbano = !!(esc && esc.moguer);
+  const mira = urbano ? Math.max(4.5, Math.min(14, 4.5 + v * 0.42)) : (9 + v * 0.7);
+  const q = pista.puntoEn(p, pr.d + mira);
   let dif = Math.atan2(q.x - coche.x, q.z - coche.z) - coche.rumbo;
   while (dif > Math.PI) dif -= 2 * Math.PI; while (dif < -Math.PI) dif += 2 * Math.PI;
-  const a = pista.puntoEn(p, pr.d), b = pista.puntoEn(p, pr.d + 30 + v);
+  const a = pista.puntoEn(p, pr.d), b = pista.puntoEn(p, pr.d + (urbano ? 16 + v * 0.6 : 30 + v));
   const curva = Math.acos(Math.max(-1, Math.min(1, a.dx * b.dx + a.dz * b.dz)));
-  const vObj = Math.max(9, 30 - curva * 38);
-  return { gas: v < vObj ? 1 : 0, freno: v > vObj + 3 ? 0.6 : 0, giro: Math.max(-1, Math.min(1, -dif * 2.2)), manoFreno: false, analogico: true };
+  const vObj = urbano ? Math.max(5.5, 24 - curva * 22) : Math.max(9, 30 - curva * 38);
+  if (urbano) {
+    if (v < 0.8 && Math.abs(dif) > 0.55) _autoAtasco = 36;
+    if (_autoAtasco > 0) {
+      _autoAtasco--;
+      return { gas: 0, freno: 0.75, giro: Math.max(-1, Math.min(1, Math.sign(dif) * 0.9)), manoFreno: false, analogico: true };
+    }
+  }
+  return { gas: v < vObj ? 1 : 0, freno: v > vObj + 3 ? 0.6 : 0, giro: Math.max(-1, Math.min(1, -dif * (urbano ? 2.6 : 2.2))), manoFreno: false, analogico: true };
 }
 // Avanza la carrera «seg» segundos de golpe (sin dibujar), con el piloto automático
 function avanzar(seg) {
@@ -1001,11 +1073,11 @@ function infoCoche(c) { return c ? { id: c.id, nombre: c.nombre, semilla: c.semi
 function infoEsc(s) {
   if (!s) return null;
   const o = { id: s.id, nombre: s.nombre, icono: s.icono || '' };
-  for (const k of ['plantilla', 'semilla', 'archivo', 'url', 'desc']) if (s[k] != null) o[k] = s[k];
+  for (const k of ['tipo', 'pista', 'moguerBase', 'plantilla', 'semilla', 'archivo', 'url', 'desc']) if (s[k] != null) o[k] = s[k];
   return o;
 }
 // ¿Pueden cargar los demás este circuito? (los de la lista y los de una dirección web; un archivo tuyo, no)
-const compartible = s => !!(s && (s.plantilla || s.archivo || s.url));
+const compartible = s => !!(s && (s.tipo === 'moguer' || s.plantilla || s.archivo || s.url));
 // El coche de otro jugador: uno de la lista, el generado de su semilla o, si no se puede (un .glb suyo), uno fijo
 function cocheDe(info) {
   const kit = info && separarId(info.id).kit;
