@@ -114,6 +114,7 @@ const cargarTex = (u, rep) => new Promise(res => {
     res(t);
   }, undefined, () => res(null));
 });
+const FACHADAS = await (await fetch('pista/fachadas.json')).json().catch(() => ({}));
 const [orto, texAsfalto, texTierra, texAdoquin, texLosas] = await Promise.all([
   cargarTex('pista/orto.jpg'), cargarTex('texturas/suelo_asfalto.jpg'),
   cargarTex('texturas/suelo_acera.jpg'), cargarTex('texturas/suelo_adoquin.jpg'),
@@ -151,11 +152,12 @@ const TEX = { asfalto: texAsfalto, tierra: texTierra, adoquin: texAdoquin, andal
     const i = t.i, a = eje[i], b = eje[i + 1];
     if (!b) continue;
     const g = grupos[t.tex] || (grupos[t.tex] = { pos: [], uv: [] });
-    const w = t.ancho / 2;
-    const p0 = [a.x + N[i].x * w, a.y + 0.14, a.z + N[i].y * w];
-    const p1 = [a.x - N[i].x * w, a.y + 0.14, a.z - N[i].y * w];
-    const p2 = [b.x + N[i + 1].x * w, b.y + 0.14, b.z + N[i + 1].y * w];
-    const p3 = [b.x - N[i + 1].x * w, b.y + 0.14, b.z - N[i + 1].y * w];
+    // la calzada no es simétrica: cada lado llega hasta donde dejan las fachadas
+    const wi = t.al ?? t.ancho / 2, wd = t.ar ?? t.ancho / 2;
+    const p0 = [a.x + N[i].x * wi, a.y + 0.14, a.z + N[i].y * wi];
+    const p1 = [a.x - N[i].x * wd, a.y + 0.14, a.z - N[i].y * wd];
+    const p2 = [b.x + N[i + 1].x * wi, b.y + 0.14, b.z + N[i + 1].y * wi];
+    const p3 = [b.x - N[i + 1].x * wd, b.y + 0.14, b.z - N[i + 1].y * wd];
     const u0 = t.m / 5, u1 = (t.m + t.largo) / 5;
     g.pos.push(...p0, ...p1, ...p3, ...p0, ...p3, ...p2);
     g.uv.push(0, u0, 1, u0, 1, u1, 0, u0, 1, u1, 0, u1);
@@ -177,6 +179,51 @@ const TEX = { asfalto: texAsfalto, tierra: texTierra, adoquin: texAdoquin, andal
 }
 
 // ---------------------------------------------------------------- casas
+// Textura de la fachada reconstruida del Catastro, dibujada aquí mismo (es la de
+// Moguer-3d): mitad de abajo planta baja (zócalo, puerta/ventana con reja y alféizar),
+// mitad de arriba planta alta (balconera de madera con losa y barandilla).
+const TEXG = (() => {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 512;
+  const g = cv.getContext('2d');
+  const W = 256, H = 256, px = W / 3.2;
+  const planta = (y0, alta) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, y0, W, H);
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = `rgba(0,0,0,${Math.random() * .035})`;
+      g.fillRect(Math.random() * W, y0 + Math.random() * H, 3, 3);
+    }
+    const x0 = 1.05 * px, x1 = 2.15 * px;
+    if (!alta) {
+      g.fillStyle = '#b9ab94'; g.fillRect(0, y0 + H - .7 * px, W, .7 * px);
+      g.fillStyle = '#a3957d'; g.fillRect(0, y0 + H - .72 * px, W, 4);
+      const v0 = y0 + H - 2.4 * px, v1 = y0 + H - .9 * px;
+      g.fillStyle = '#e8e4da'; g.fillRect(x0 - 6, v0 - 6, x1 - x0 + 12, v1 - v0 + 12);
+      g.fillStyle = '#3a4048'; g.fillRect(x0, v0, x1 - x0, v1 - v0);
+      g.strokeStyle = '#151515'; g.lineWidth = 3;
+      for (let x = x0 + 8; x < x1; x += 11) { g.beginPath(); g.moveTo(x, v0 - 4); g.lineTo(x, v1 + 4); g.stroke(); }
+      for (const y of [v0 + 6, (v0 + v1) / 2, v1 - 6]) { g.beginPath(); g.moveTo(x0 - 4, y); g.lineTo(x1 + 4, y); g.stroke(); }
+      g.fillStyle = '#d6d0c2'; g.fillRect(x0 - 8, v1 + 6, x1 - x0 + 16, 7);
+    } else {
+      const v0 = y0 + H - 2.5 * px, v1 = y0 + H - .05 * px;
+      g.fillStyle = '#e8e4da'; g.fillRect(x0 - 6, v0 - 6, x1 - x0 + 12, v1 - v0 + 6);
+      g.fillStyle = '#5b3d28'; g.fillRect(x0, v0, x1 - x0, v1 - v0);
+      g.fillStyle = '#3a4048';
+      g.fillRect(x0 + 8, v0 + 8, (x1 - x0) / 2 - 12, (v1 - v0) * .45);
+      g.fillRect((x0 + x1) / 2 + 4, v0 + 8, (x1 - x0) / 2 - 12, (v1 - v0) * .45);
+      g.fillStyle = '#c9c2b2'; g.fillRect(x0 - 18, v1 - 8, x1 - x0 + 36, 10);
+      g.strokeStyle = '#151515'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(x0 - 16, v1 - 8 - .95 * px); g.lineTo(x1 + 16, v1 - 8 - .95 * px); g.stroke();
+      for (let x = x0 - 14; x <= x1 + 14; x += 9) {
+        g.beginPath(); g.moveTo(x, v1 - 8 - .95 * px); g.lineTo(x, v1 - 8); g.stroke();
+      }
+    }
+  };
+  planta(256, false); planta(0, true);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+})();
 function triangular(p) {                       // recorte de orejas, poligonos simples
   const n = p.length;
   if (n < 3) return [];
@@ -218,6 +265,8 @@ function triangular(p) {                       // recorte de orejas, poligonos s
 const muros = [];                              // segmentos de fachada para los golpes
 {
   const pos = [], col = [];
+  const Gen = { pos: [], uv: [], col: [] };     // fachadas dibujadas del Catastro
+  const fotosGeo = new Map();                   // una malla por imagen de fachada
   const c = new THREE.Color();
   const empuja = (p, color) => { pos.push(...p); col.push(color.r, color.g, color.b); };
   for (const casa of P.casas) {
@@ -235,14 +284,84 @@ const muros = [];                              // segmentos de fachada para los 
     const zoc = casa.zocalo ? c.setRGB(casa.zocalo[0] / 255, casa.zocalo[1] / 255, casa.zocalo[2] / 255,
       THREE.SRGBColorSpace).clone() : pared.clone().multiplyScalar(0.78);
     const tejado = pared.clone().multiplyScalar(0.72);
+    // fachadas a la calle: las dibujadas del Catastro y las que llevan imagen
+    const hecha = new Set();
+    const clave = (p, q) => `${p[0]},${p[1]}|${q[0]},${q[1]}`;
+    const base = Math.min(casa.bc ?? casa.b, suelo0);
+    for (const [pa, pb, n] of casa.fg || []) {
+      const a = [pa[0], aZ(pa[1])], b = [pb[0], aZ(pb[1])];
+      hecha.add(clave(pa, pb)); hecha.add(clave(pb, pa));
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const veces = Math.max(1, Math.round(L / 3.2));
+      const nx2 = n[0] * 0.04, nz2 = -n[1] * 0.04;
+      const pl = Math.max(1, casa.pl || 1);
+      const punto = (t, y) => [a[0] + (b[0] - a[0]) * t + nx2, y, a[1] + (b[1] - a[1]) * t + nz2];
+      const banda = (ya, yb, va, vb) => {
+        const Q = [[0, ya, 0, va], [1, ya, veces, va], [1, yb, veces, vb], [0, yb, 0, vb]];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          Gen.pos.push(...punto(Q[k][0], Q[k][1]));
+          Gen.uv.push(Q[k][2], Q[k][3]);
+          Gen.col.push(pared.r, pared.g, pared.b);
+        }
+      };
+      for (let k = 0; k < pl; k++) banda(base + 3.2 * k, base + 3.2 * (k + 1), k ? .5 : 0, k ? 1 : .5);
+      if (y1 > base + 3.2 * pl) banda(base + 3.2 * pl, y1, .5, .52);
+      // zocalo por debajo, hasta el suelo
+      for (const [q0, q1, qy0, qy1] of [[a, b, y0 - 2.5, base]]) {
+        empuja([q0[0], qy0, q0[1]], zoc); empuja([q1[0], qy0, q1[1]], zoc); empuja([q1[0], qy1, q1[1]], zoc);
+        empuja([q0[0], qy0, q0[1]], zoc); empuja([q1[0], qy1, q1[1]], zoc); empuja([q0[0], qy1, q0[1]], zoc);
+      }
+    }
+    for (const F of casa.fach || []) {
+      const img = FACHADAS[F.foto];
+      if (!img) continue;
+      hecha.add('foto');
+      const V = (F.v && F.v.length ? F.v : [[0, 0], [1, casa.h]]);
+      const ys = V.map(q => q[1]), vs = V.map(q => q[0]);
+      const vDe = m => {
+        if (m <= ys[0]) return vs[0];
+        for (let k = 1; k < ys.length; k++)
+          if (m <= ys[k]) return vs[k - 1] + (vs[k] - vs[k - 1]) * (m - ys[k - 1]) / (ys[k] - ys[k - 1] || 1);
+        return vs[vs.length - 1];
+      };
+      const total = F.ft || F.f.reduce((s2, [p, q]) => s2 + Math.hypot(q[0] - p[0], q[1] - p[1]), 0);
+      const anchoFoto = F.asp ? F.asp * ys[ys.length - 1] : total;
+      const veces = F.veces || (total / anchoFoto >= 1.5 ? Math.round(total / anchoFoto) : 1);
+      const g = fotosGeo.get(F.foto) || { pos: [], uv: [] };
+      let S0 = F.fo || 0;
+      F.f.forEach(([pa, pb], i) => {
+        hecha.add(clave(pa, pb)); hecha.add(clave(pb, pa));
+        const a = [pa[0], aZ(pa[1])], b = [pb[0], aZ(pb[1])];
+        const nn = (F.fn && F.fn[i]) || [0, 0];
+        const ox2 = nn[0] * 0.05, oz2 = -nn[1] * 0.05;
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const ytop = ys[ys.length - 1];
+        const pt = (t, m) => [a[0] + (b[0] - a[0]) * t + ox2, base + m, a[1] + (b[1] - a[1]) * t + oz2];
+        const uv = (t, m) => [(S0 + t * L) / total * veces, vDe(m)];
+        const Q = [[0, 0], [1, 0], [1, ytop], [0, ytop]];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          g.pos.push(...pt(Q[k][0], Q[k][1]));
+          g.uv.push(...uv(Q[k][0], Q[k][1]));
+        }
+        // zocalo y pared por detras, para que no se vea el hueco bajo la foto
+        empuja([a[0], y0 - 2.5, a[1]], zoc); empuja([b[0], y0 - 2.5, b[1]], zoc);
+        empuja([b[0], base, b[1]], zoc);
+        empuja([a[0], y0 - 2.5, a[1]], zoc); empuja([b[0], base, b[1]], zoc);
+        empuja([a[0], base, a[1]], zoc);
+        S0 += L;
+      });
+      fotosGeo.set(F.foto, g);
+    }
     for (let k = 0; k < r.length; k++) {
       const a = r[k], b = r[(k + 1) % r.length];
+      const pa = casa.r[k], pb = casa.r[(k + 1) % r.length];
+      muros.push([a[0], a[1], b[0], b[1]]);
+      if (hecha.has(clave(pa, pb))) continue;
       const yz = y0 + 1.1;                      // zocalo
       for (const [q0, q1, qy0, qy1, cc] of [[a, b, y0 - 2.5, yz, zoc], [a, b, yz, y1, pared]]) {
         empuja([q0[0], qy0, q0[1]], cc); empuja([q1[0], qy0, q1[1]], cc); empuja([q1[0], qy1, q1[1]], cc);
         empuja([q0[0], qy0, q0[1]], cc); empuja([q1[0], qy1, q1[1]], cc); empuja([q0[0], qy1, q0[1]], cc);
       }
-      muros.push([a[0], a[1], b[0], b[1]]);
     }
     for (const i of triangular(r)) empuja([r[i][0], y1, r[i][1]], tejado);
   }
@@ -251,6 +370,31 @@ const muros = [];                              // segmentos de fachada para los 
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   escena.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+
+  if (Gen.pos.length) {
+    const gg = new THREE.BufferGeometry();
+    gg.setAttribute('position', new THREE.Float32BufferAttribute(Gen.pos, 3));
+    gg.setAttribute('uv', new THREE.Float32BufferAttribute(Gen.uv, 2));
+    gg.setAttribute('color', new THREE.Float32BufferAttribute(Gen.col, 3));
+    gg.computeVertexNormals();
+    escena.add(new THREE.Mesh(gg, new THREE.MeshLambertMaterial({
+      map: TEXG, vertexColors: true, side: THREE.DoubleSide })));
+  }
+  let nFotos = 0;
+  for (const [ref, gf] of fotosGeo) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(gf.pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(gf.uv, 2));
+    geo.computeVertexNormals();
+    const t = new THREE.TextureLoader().load('data:image/webp;base64,' + FACHADAS[ref]);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    escena.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
+      map: t, alphaTest: 0.5, side: THREE.DoubleSide })));
+    nFotos++;
+  }
+  console.log(`fachadas: ${Gen.pos.length / 18} dibujadas, ${nFotos} con imagen`);
 }
 // rejilla de muros, para no mirar 40.000 fachadas por fotograma
 const CEL = 24, rejilla = new Map();
@@ -307,7 +451,7 @@ const E = {
   const a = eje[SAL], b = eje[Math.min(SAL + 4, eje.length - 1)];
   E.rumbo = Math.atan2(b.x - a.x, b.z - a.z);
 }
-window.__E = E; window.__P = P; window.__escena = escena; window.__eje = eje; window.__THREE = THREE;
+window.__E = E; window.__P = P; window.__escena = escena; window.__render = render; window.__eje = eje; window.__THREE = THREE;
 // salto a un punto del tramo, para capturas y pruebas: window.__ir(metros)
 window.__ir = m => {
   const t = P.tramos.reduce((a, b) => Math.abs(b.m - m) < Math.abs(a.m - m) ? b : a);

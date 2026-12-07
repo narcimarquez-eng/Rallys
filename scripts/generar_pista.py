@@ -208,6 +208,155 @@ def ruta(S, segs, G, pasos):
     return nodos, aristas, hitos
 
 
+def huellas_cerca(moguer, caja):
+    """Huellas del Catastro (y casas sueltas del campo) dentro de la caja, en UTM."""
+    salida = []
+    vistas = set()
+    zd = os.path.join(moguer, 'demo', 'zonas')
+    if os.path.isdir(zd):
+        for z in sorted(os.listdir(zd)):
+            ruta = os.path.join(zd, z, 'base.json')
+            if not os.path.exists(ruta):
+                continue
+            e = json.load(open(ruta))['escena']
+            ox, oy = e['origen_utm']
+            x0, y0, x1, y1 = e['caja']
+            if not (caja[0] - 200 < ox < caja[2] + 200 and caja[1] - 200 < oy < caja[3] + 200):
+                continue
+            for c in e['casas']:
+                # cada zona guarda también casas de las vecinas, y alguna con el origen
+                # equivocado: vale la copia que cae dentro del recuadro de su propia zona,
+                # y solo una por referencia catastral
+                if sum(1 for x, y in c['r'] if x0 <= x <= x1 and y0 <= y <= y1) < len(c['r']) * 0.6:
+                    continue
+                # la misma casa sale en varias zonas con décimas distintas: la marca
+                # redondea a medio metro para reconocerla (dentro de una parcela puede
+                # haber varias partes de edificio, que sí son casas distintas)
+                marca = (c.get('ref'), len(c['r']),
+                         tuple(round((x + ox) * 2) for x, _ in c['r']),
+                         tuple(round((y + oy) * 2) for _, y in c['r']))
+                if marca in vistas:
+                    continue
+                pts = [(x + ox, y + oy) for x, y in c['r']]
+                if not any(caja[0] <= x <= caja[2] and caja[1] <= y <= caja[3] for x, y in pts):
+                    continue
+                vistas.add(marca)
+                salida.append(pts)
+    return salida
+
+
+def rejilla_huellas(huellas, celda=20):
+    """Huellas por celda, para saber si un punto cae dentro de una casa."""
+    rej = collections.defaultdict(list)
+    for i, pts in enumerate(huellas):
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        for cx in range(int(min(xs) // celda), int(max(xs) // celda) + 1):
+            for cy in range(int(min(ys) // celda), int(max(ys) // celda) + 1):
+                rej[(cx, cy)].append(i)
+    return rej
+
+
+def en_casa(x, y, huellas, rejh, celda=20):
+    for i in rejh.get((int(x // celda), int(y // celda)), ()):
+        pts = huellas[i]
+        dentro = False
+        j = len(pts) - 1
+        for k in range(len(pts)):
+            xi, yi = pts[k]
+            xj, yj = pts[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi:
+                dentro = not dentro
+            j = k
+        if dentro:
+            return True
+    return False
+
+
+def rejilla_muros(huellas, celda=20):
+    rej = collections.defaultdict(list)
+    muros = []
+    for pts in huellas:
+        for k in range(len(pts)):
+            a, b = pts[k], pts[(k + 1) % len(pts)]
+            i = len(muros)
+            muros.append((a, b))
+            for cx in range(int(min(a[0], b[0]) // celda), int(max(a[0], b[0]) // celda) + 1):
+                for cy in range(int(min(a[1], b[1]) // celda), int(max(a[1], b[1]) // celda) + 1):
+                    rej[(cx, cy)].append(i)
+    return muros, rej
+
+
+def hueco_perpendicular(eje, i, muros, rej, huellas, rejh, alcance=16.0, celda=20):
+    """Hueco libre de calle en el punto i del eje, medido en perpendicular.
+
+    Devuelve (centro, izq, der): cuánto hay que correr el eje para quedar en medio de
+    la calle y cuánto queda libre a cada lado de ese centro. Hace falta porque el eje
+    de OpenStreetMap no va por el medio e incluso entra dentro de las huellas del
+    Catastro (en la calle Andalucía pasa por dentro de varias casas): se cortan las
+    fachadas con la perpendicular y se busca el tramo libre más cercano.
+    """
+    x, y = eje[i]
+    ax, ay = eje[max(0, i - 1)]
+    bx, by = eje[min(len(eje) - 1, i + 1)]
+    vx, vy = bx - ax, by - ay
+    L = math.hypot(vx, vy) or 1.0
+    nx_, ny_ = -vy / L, vx / L
+    cortes = []
+    cx, cy = int(x // celda), int(y // celda)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for j in rej.get((cx + dx, cy + dy), ()):
+                p0, p1 = muros[j]
+                ex, ey = p1[0] - p0[0], p1[1] - p0[1]
+                den = nx_ * ey - ny_ * ex
+                if abs(den) < 1e-9:
+                    continue
+                qx, qy = p0[0] - x, p0[1] - y
+                t = (qx * ey - qy * ex) / den          # a lo largo de la perpendicular
+                u = (qx * ny_ - qy * nx_) / -den       # a lo largo del muro
+                if -alcance <= t <= alcance and 0.0 <= u <= 1.0:
+                    cortes.append(t)
+    if not cortes:
+        return 0.0, alcance, alcance
+    cortes.sort()
+    # cada trozo entre dos cortes es calle o casa: se mira su punto medio, porque
+    # contar cruces falla cuando el rayo empieza dentro de una manzana
+    bordes = [-alcance] + cortes + [alcance]
+    libres = []
+    for k in range(len(bordes) - 1):
+        a, b = bordes[k], bordes[k + 1]
+        if b - a <= 0.3:
+            continue
+        mx = x + nx_ * (a + b) / 2
+        my = y + ny_ * (a + b) / 2
+        if not en_casa(mx, my, huellas, rejh):
+            libres.append((a, b))
+    if not libres:
+        return 0.0, 0.0, 0.0
+    # el tramo libre que vale: el que pisa el eje; si el eje cae dentro de una casa,
+    # el más ancho de los cercanos
+    conel = [h for h in libres if h[0] <= 0 <= h[1]]
+    if conel and conel[0][1] - conel[0][0] >= 3.0:
+        a, b = conel[0]
+    else:
+        a, b = max(libres, key=lambda h: (h[1] - h[0]) - abs((h[0] + h[1]) / 2) * 0.35)
+    medio = (a + b) / 2
+    return medio, b - medio, medio - a
+
+
+def relativa(c, caja):
+    """Pasa la casa y sus fachadas al origen del corredor."""
+    def pt(p):
+        return [round(p[0] - caja[0], 1), round(p[1] - caja[1], 1)]
+    d = dict(c, r=[pt(p) for p in c['r']])
+    if c.get('fg'):
+        d['fg'] = [[pt(a), pt(b), n] for a, b, n in c['fg']]
+    if c.get('fach'):
+        d['fach'] = [dict(F, f=[[pt(a), pt(b)] for a, b in F['f']]) for F in c['fach']]
+    return d
+
+
 def suavizar(vals, veces=6):
     for _ in range(veces):
         nv = vals[:]
@@ -256,6 +405,39 @@ def main():
     hitos[-1] = (hitos[-1][0], len(eje) - 2)
     print(f'   {len(bruto)} vértices de OSM -> {len(eje)} puntos de eje cada {PASO_EJE:.0f} m')
 
+    print('2b. centrado del eje entre fachadas')
+    # El eje de OpenStreetMap no va por el medio de la calle: en la calle Andalucía hay
+    # huellas del Catastro a 0,1 m. Moguer-3d lo resuelve con un desplazamiento medido
+    # (`off`); aquí se mide el hueco libre a cada lado y se corre el eje al centro.
+    xs0 = [p[0] for p in eje]
+    ys0 = [p[1] for p in eje]
+    caja0 = [min(xs0) - MARGEN, min(ys0) - MARGEN, max(xs0) + MARGEN, max(ys0) + MARGEN]
+    huellas = huellas_cerca(MOGUER, caja0)
+    muros_c, rej_c = rejilla_muros(huellas)
+    rejh_c = rejilla_huellas(huellas)
+    print(f'   {len(huellas)} huellas del Catastro alrededor del tramo')
+    corrimiento = []
+    for i in range(len(eje)):
+        medio, izq, der = hueco_perpendicular(eje, i, muros_c, rej_c, huellas, rejh_c)
+        corrimiento.append(max(-6.0, min(6.0, medio)))
+    corrimiento = suavizar(corrimiento, 4)
+    movidos = 0
+    nuevo_eje = []
+    for i, (x, y) in enumerate(eje):
+        ax, ay = eje[max(0, i - 1)]
+        bx, by = eje[min(len(eje) - 1, i + 1)]
+        vx, vy = bx - ax, by - ay
+        L = math.hypot(vx, vy) or 1.0
+        d = corrimiento[i]
+        if abs(d) > 0.3:
+            movidos += 1
+        nuevo_eje.append((x + (-vy / L) * d, y + (vx / L) * d))
+    eje = nuevo_eje
+    libre = [hueco_perpendicular(eje, i, muros_c, rej_c, huellas, rejh_c)[1:]
+             for i in range(len(eje))]
+    print(f'   {movidos} puntos corridos más de 30 cm (máximo '
+          f'{max(abs(d) for d in corrimiento):.1f} m)')
+
     print('3. relieve y ortofoto del fondo de Moguer-3d')
     fondo = json.load(open(os.path.join(MOGUER, 'demo', 'fondo.json')))
     fx, fy, fpaso, fnx, fny = fondo['utm'][0], fondo['utm'][1], fondo['paso'], fondo['nx'], fondo['ny']
@@ -279,6 +461,7 @@ def main():
     perfil = suavizar([cota(x, y) for x, y in eje], 10)
 
     # ancho y firme de cada trozo del eje, heredados del segmento de OSM del que sale
+    SEMI_MIN = 1.75          # media calzada mínima: el coche mide 1,72 m
     tramos = []
     acum = 0.0
     for i in range(len(eje) - 1):
@@ -287,8 +470,14 @@ def main():
         ancho = s['ancho'] or anchos_cat.get(s['nombre']) or ANCHO_DEF.get(s['tipo'], 6.0)
         ancho = max(3.2, min(13.0, ancho))
         largo = math.dist(eje[i], eje[i + 1])
+        # la calzada se estrecha a lo que de verdad queda libre entre fachadas
+        izq = min(libre[i][0], libre[i + 1][0]) - 0.25
+        der = min(libre[i][1], libre[i + 1][1]) - 0.25
+        al = max(SEMI_MIN, min(ancho / 2, izq))
+        ar = max(SEMI_MIN, min(ancho / 2, der))
         tramos.append(dict(i=i, calle=s['nombre'] or '(sin nombre)', tipo=s['tipo'],
-                           firme=nombre, agarre=agarre, tex=tex, ancho=round(ancho, 2),
+                           firme=nombre, agarre=agarre, tex=tex,
+                           ancho=round(al + ar, 2), al=round(al, 2), ar=round(ar, 2),
                            m=round(acum, 1), largo=round(largo, 2)))
         acum += largo
     largo_total = acum
@@ -347,12 +536,27 @@ def main():
             zs.append(round(z, 2))
     print(f'   malla {nx}x{ny} cada {PASO_TERRENO:.0f} m')
 
-    print('5. casas')
+    print('5. casas y fachadas')
+    DIST_FACHADA = 42.0      # solo las fachadas que se ven desde el tramo llevan imagen
+    usadas = {}
+    _cache_img = {}
+
+    def imagenes(zona):
+        """Imágenes de fachada de una zona (detalle.json de Moguer-3d): la foto
+        enderezada, la rehecha en Python o la fachada simulada, según la calidad."""
+        if zona not in _cache_img:
+            ruta = os.path.join(MOGUER, 'demo', 'zonas', zona, 'detalle.json')
+            try:
+                _cache_img[zona] = json.load(open(ruta)).get('fotos') or {}
+            except Exception:
+                _cache_img[zona] = {}
+        return _cache_img[zona]
+
     casas = []
     vistas = set()
     sobre_eje = 0
 
-    PASILLO = 1.75   # m libres a cada lado del eje: el coche mide 1,7 m de ancho
+    PASILLO = 1.45   # solo se quita lo que cierra el paso: el coche mide 1,7 m
 
     def dist_seg_seg(a, b, c, d):
         def dist_pt_seg(p, q0, q1):
@@ -401,20 +605,63 @@ def main():
                 if sum(1 for x, y in c['r'] if x0 <= x <= x1 and y0 <= y <= y1) < len(c['r']) * 0.6:
                     continue
                 ref = c.get('ref')
-                if ref and ref in vistas:
+                # la misma casa sale en varias zonas: la que manda es la de la zona que
+                # le puso la imagen de fachada (las vecinas le dibujan una genérica)
+                # la misma casa sale en varias zonas con décimas distintas: la marca
+                # redondea a medio metro para reconocerla
+                marca = (ref, len(c['r']),
+                         tuple(round((x + ox) * 2) for x, _ in c['r']),
+                         tuple(round((y + oy) * 2) for _, y in c['r']))
+                if marca in vistas and not c.get('fach'):
                     continue
+                if marca in vistas and c.get('fach'):
+                    vistas.discard(marca)
+                    casas[:] = [k for k in casas if k.get('marca') != marca]
                 pts = [(x + ox, y + oy) for x, y in c['r']]
                 if not any(caja[0] <= x <= caja[2] and caja[1] <= y <= caja[3] for x, y in pts):
                     continue
                 if pisa_el_eje(pts):
                     sobre_eje += 1
                     continue
-                if ref:
-                    vistas.add(ref)
+                vistas.add(marca)
                 f = fotos.get(ref) or {}
-                casas.append(dict(r=[[round(x, 1), round(y, 1)] for x, y in pts],
-                                  b=round(c.get('b0') or c['b'], 2), h=round(c['h'], 2),
-                                  pared=f.get('pared'), zocalo=f.get('zocalo')))
+                casa = dict(marca=marca,
+                            r=[[round(x, 1), round(y, 1)] for x, y in pts],
+                            b=round(c.get('b0') or c['b'], 2), h=round(c['h'], 2),
+                            bc=round(c['b'], 2), pl=max(1, c.get('pl') or 1),
+                            pared=f.get('pared'), zocalo=f.get('zocalo'))
+                # fachadas a la calle: las dibujadas del Catastro (fg) y las que llevan
+                # imagen de fachada (fach -> foto enderezada, rehecha o simulada en Python)
+                dcx = sum(p[0] for p in pts) / len(pts)
+                dcy = sum(p[1] for p in pts) / len(pts)
+                cerca = cerca_eje(dcx, dcy, DIST_FACHADA) is not None
+                if c.get('fg'):
+                    casa['fg'] = [[[round(a[0] + ox, 1), round(a[1] + oy, 1)],
+                                   [round(b[0] + ox, 1), round(b[1] + oy, 1)],
+                                   [round(nx, 3), round(ny, 3)]]
+                                  for a, b, nx, ny in c['fg']]
+                if cerca and c.get('fach'):
+                    fach = []
+                    for F in c['fach']:
+                        inf = fotos.get(F['foto'])
+                        if not inf:
+                            continue
+                        img = imagenes(z).get(F['foto'])
+                        if not img:
+                            continue
+                        clave = F['foto']
+                        usadas[clave] = img
+                        fach.append(dict(
+                            foto=clave,
+                            f=[[[round(a[0] + ox, 1), round(a[1] + oy, 1)],
+                                [round(b[0] + ox, 1), round(b[1] + oy, 1)]] for a, b in F['f']],
+                            fn=[[round(n[0], 3), round(n[1], 3)] for n in F.get('fn', [])],
+                            ft=round(F.get('ft') or 0, 2), fo=round(F.get('fo') or 0, 2),
+                            asp=inf.get('asp'), v=inf.get('v'), veces=inf.get('veces'),
+                            hf=inf.get('hf')))
+                    if fach:
+                        casa['fach'] = fach
+                casas.append(casa)
     for c in fondo.get('sueltas', []):
         pts = c['r']
         if not any(caja[0] <= x <= caja[2] and caja[1] <= y <= caja[3] for x, y in pts):
@@ -423,8 +670,17 @@ def main():
             sobre_eje += 1
             continue
         casas.append(dict(r=[[round(x, 1), round(y, 1)] for x, y in pts],
-                          b=round(c['b'], 2), h=round(c['h'], 2), pared=None, zocalo=None))
+                          b=round(c['b'], 2), h=round(c['h'], 2), bc=round(c['b'], 2),
+                          pl=1, pared=None, zocalo=None))
+    con_fg = sum(1 for c in casas if c.get('fg'))
+    con_foto = sum(1 for c in casas if c.get('fach'))
     print(f'   {len(casas)} casas en el corredor ({sobre_eje} quitadas por pisar el eje)')
+    print(f'   fachadas a la calle: {con_fg} dibujadas del Catastro, {con_foto} con imagen '
+          f'({len(usadas)} imágenes, {sum(len(v) for v in usadas.values())*3//4/1e6:.1f} MB)')
+
+    print(f'   calzada media {sum(t["ancho"] for t in tramos)/len(tramos):.1f} m, '
+          f'mínima {min(t["ancho"] for t in tramos):.1f} m, '
+          f'{sum(1 for t in tramos if t["ancho"] < 5)} trozos de menos de 5 m')
 
     print('6. salida, hitos y control')
     # la salida va en el primer punto del eje con al menos 3,5 m libres a los lados
@@ -479,13 +735,14 @@ def main():
         hitos=[[n, i] for n, i in hitos],
         terreno=dict(nx=nx, ny=ny, paso=PASO_TERRENO, z=zs,
                      orto=dict(utm=[fx, fy], paso=fpaso, nx=fnx, ny=fny)),
-        casas=[dict(c, r=[[round(x - caja[0], 1), round(y - caja[1], 1)] for x, y in c['r']])
+        casas=[{k: v for k, v in relativa(c, caja).items() if k != 'marca'}
                for c in casas],
         fuentes=dict(
             calles='OpenStreetMap (ODbL)',
             relieve='MDT02 / ortofoto PNOA, IGN-CNIG (CC BY 4.0), via Moguer-3d',
             casas='Direccion General del Catastro, via Moguer-3d'),
     )
+    json.dump(usadas, open(os.path.join(SALIDA, 'fachadas.json'), 'w'), separators=(',', ':'))
     ruta_out = os.path.join(SALIDA, 'tramo.json')
     json.dump(out, open(ruta_out, 'w'), separators=(',', ':'))
     print(f'\nEscrito {ruta_out} ({os.path.getsize(ruta_out)/1e6:.2f} MB)')
