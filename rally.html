@@ -3,15 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Rallys — Moguer (sobre el visor de Moguer-3d)</title>
-<style>
+<title>Rallys — Moguer</title>
+<script>
+// La pagina del rally ES el visor de Moguer-3d. No hay iframe ni copia: se trae
+// su index.html, se le pone un <base> a su carpeta para que todas sus rutas y su
+// importmap sigan valiendo, y se vuelcan aqui su cabecera, su cuerpo y sus
+// scripts, en orden. Encima va el HUD del rally, y al final rally/motor.js, que
+// ya corre en la misma pagina que el: mismo three, misma escena, misma camara.
+window.__rally_arranque = (async function () {
+  const par = new URLSearchParams(location.search);
+  const MIO = new URL('.', location.href);
+  const VISOR = new URL(par.get('visor') || '../Moguer-3d/demo/index.html', location.href);
+  const CARPETA = new URL('.', VISOR);
+  window.__rutas = { mio: MIO, visor: VISOR, carpeta: CARPETA };
+
+  const di = t => { const e = document.getElementById('rCargaTxt'); if (e) e.textContent = t; };
+
+  // el <base> tiene que estar puesto antes que su importmap
+  const base = document.createElement('base');
+  base.href = CARPETA.href;
+  document.head.prepend(base);
+
+  di('abriendo Moguer 3D…');
+  const resp = await fetch(VISOR);
+  if (!resp.ok) throw new Error('no encuentro el visor de Moguer-3d en ' + VISOR.href);
+  const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+
+  // este script corre dentro del <head>, asi que puede llegar antes que el cuerpo
+  if (document.readyState === 'loading')
+    await new Promise(ok => addEventListener('DOMContentLoaded', ok, { once: true }));
+
+  // los <script> que salen de DOMParser no corren: hay que rehacerlos
+  const rehacer = n => {
+    if (n.tagName !== 'SCRIPT') return document.importNode(n, true);
+    const s2 = document.createElement('script');
+    for (const a of n.attributes) s2.setAttribute(a.name, a.value);
+    s2.textContent = n.textContent;
+    return s2;
+  };
+  // su cabecera va delante de la mia, para que mi CSS mande
+  const marca = document.getElementById('rEstilo');
+  for (const n of [...doc.head.childNodes]) {
+    if (['TITLE', 'META', 'BASE'].includes(n.tagName)) continue;
+    document.head.insertBefore(rehacer(n), marca);
+  }
+  // y su cuerpo debajo del HUD
+  const primero = document.body.firstChild;
+  for (const n of [...doc.body.childNodes]) document.body.insertBefore(rehacer(n), primero);
+
+  di('cargando Moguer: calles, casas y fachadas…');
+  await new Promise((ok, mal) => {
+    const t0 = Date.now();
+    const mira = setInterval(() => {
+      if (window.listo) { clearInterval(mira); ok(); }
+      else if (Date.now() - t0 > 240000) { clearInterval(mira); mal(new Error('el visor tarda demasiado')); }
+    }, 120);
+  });
+
+  // su panel estorba, pero no se quita: su bucle sigue escribiendo ahi el estado
+  for (const sel of ['#panel', '#ed']) {
+    const el = document.querySelector(sel);
+    if (el) { el.style.display = 'none'; el.style.pointerEvents = 'none'; }
+  }
+  // el raton es del rally, no del visor
+  const lienzo = document.getElementById('c');
+  if (lienzo) lienzo.style.pointerEvents = 'none';
+  // modo "a pie": es el que hace que el visor cargue las zonas segun donde estemos
+  document.getElementById('bVista')?.click();
+  return { MIO, par };
+})();
+window.__rally_arranque.catch(e => {
+  const t = document.getElementById('rCargaTxt');
+  if (t) t.textContent = String(e && e.message || e);
+});
+</script>
+<style id="rEstilo">
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10;
     font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f3f5; }
-  /* el mundo es el visor de Moguer-3d, entero y sin tocar; aqui solo va encima el HUD */
-  #visor { position: fixed; inset: 0; width: 100%; height: 100%; border: 0;
-    pointer-events: none; }
+  /* el mundo lo dibuja el visor de Moguer-3d en esta misma pagina; el HUD va encima */
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; }
   #hud { position: fixed; inset: 0; pointer-events: none; }
   .caja { position: absolute; background: rgba(12,14,18,.72); border: 1px solid rgba(255,255,255,.12);
     border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
@@ -29,16 +101,16 @@
   #barra i { display: block; height: 100%; width: 0; background: #e8c547; }
   #aviso { left: 50%; top: 22%; transform: translateX(-50%); text-align: center; font-size: 22px;
     font-weight: 600; opacity: 0; transition: opacity .25s; }
-  #ayuda { right: 18px; top: 18px; max-width: 290px; font-size: 12px; opacity: .85; }
-  #ayuda kbd { background: rgba(255,255,255,.14); border-radius: 4px; padding: 1px 5px;
+  #rAyuda { right: 18px; top: 18px; max-width: 290px; font-size: 12px; opacity: .85; }
+  #rAyuda kbd { background: rgba(255,255,255,.14); border-radius: 4px; padding: 1px 5px;
     font: 11px ui-monospace, Menlo, monospace; }
-  #ayuda h1 { font-size: 14px; margin: 0 0 6px; }
-  #ayuda p { margin: 4px 0; }
-  #ayuda .mundo { opacity: .6; margin-top: 6px; font-size: 11px; }
-  #carga { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0d10; z-index: 9;
+  #rAyuda h1 { font-size: 14px; margin: 0 0 6px; }
+  #rAyuda p { margin: 4px 0; }
+  #rAyuda .mundo { opacity: .6; margin-top: 6px; font-size: 11px; }
+  #rCarga { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0d10; z-index: 9;
     text-align: center; }
-  #carga .g { font-size: 13px; opacity: .7; margin-top: 8px; }
-  #carga h1 { font-size: 20px; margin: 0; font-weight: 600; letter-spacing: .02em; }
+  #rCarga .g { font-size: 13px; opacity: .7; margin-top: 8px; }
+  #rCarga h1 { font-size: 20px; margin: 0; font-weight: 600; letter-spacing: .02em; }
   #fin { left: 50%; top: 50%; transform: translate(-50%,-50%); display: none; text-align: center;
     pointer-events: auto; }
   #fin .t { font: 600 40px/1 ui-monospace, Menlo, monospace; margin: 6px 0; }
@@ -71,20 +143,19 @@
     #vel { right: 10px; top: 10px; bottom: auto; padding: 6px 10px; }
     #vel b { font-size: 24px; }
     #sitio { left: 10px; top: 72px; right: auto; bottom: auto; padding: 6px 10px; font-size: 12px; max-width: 58vw; }
-    #ayuda { max-width: 60vw; font-size: 12px; left: 50%; transform: translateX(-50%); top: 54px; right: auto; }
-    #ayuda h1 { font-size: 13px; }
-    #ayuda .soloTeclado { display: none; }
+    #rAyuda { max-width: 60vw; font-size: 12px; left: 50%; transform: translateX(-50%); top: 54px; right: auto; }
+    #rAyuda h1 { font-size: 13px; }
+    #rAyuda .soloTeclado { display: none; }
     #barra { bottom: auto !important; top: 62px; }
   }
 </style>
 </head>
 <body>
-<iframe id="visor" title="Moguer 3D"></iframe>
-<div id="carga"><div><h1>Rallys — Moguer</h1><div class="g" id="cargaTxt">abriendo Moguer 3D…</div></div></div>
+<div id="rCarga"><div><h1>Rallys — Moguer</h1><div class="g" id="rCargaTxt">abriendo Moguer 3D…</div></div></div>
 <div id="hud">
   <div class="caja" id="crono"><div class="l">tiempo</div><div class="t" id="tiempo">0.0</div>
     <div class="l" id="mejor"></div></div>
-  <div class="caja" id="ayuda"><h1>Tramo cronometrado</h1>
+  <div class="caja" id="rAyuda"><h1>Tramo cronometrado</h1>
     <p id="nombreTramo"></p>
     <p class="soloTeclado"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> o <kbd>W A S D</kbd> · <kbd>espacio</kbd> freno de mano</p>
     <p class="soloTeclado"><kbd>C</kbd> cámara · <kbd>R</kbd> reiniciar</p>
@@ -106,68 +177,39 @@
     <button id="tCam">cámara</button><button id="tRei">reiniciar</button>
   </div>
 </div>
-<script type="module">
+<script>
+// clasico, no module: un <script type="module"> aqui cargaria antes de que el
+// importmap del visor este puesto, y el navegador ya no lo aceptaria
+(async function () {
 const $ = s => document.querySelector(s);
-const par = new URLSearchParams(location.search);
-// El mundo lo pone el visor de Moguer-3d. Por defecto se espera al lado del
-// repositorio; con ?visor=... se le dice donde esta.
-const VISOR = par.get('visor') || '../Moguer-3d/demo/index.html';
+const di = t => { const e = $('#rCargaTxt'); if (e) e.textContent = t; };
 
-const paso = t => { $('#cargaTxt').textContent = t; };
-paso('cargando el tramo…');
-const P = await (await fetch('pista/visor.json')).json();
+const { MIO, par } = await window.__rally_arranque;
+
+di('cargando el tramo…');
+const P = await (await fetch(new URL('pista/visor.json', MIO))).json();
 $('#nombreTramo').textContent = `${P.nombre} — ${(P.largo / 1000).toFixed(2)} km`;
 
-paso('abriendo Moguer 3D…');
-const marco = $('#visor');
-const espera = new Promise((ok, mal) => {
-  marco.onload = ok;
-  marco.onerror = () => mal(new Error('no se pudo abrir el visor'));
-});
-marco.src = VISOR;
-await espera;
-const w = marco.contentWindow;
-if (!w) throw new Error('el visor tiene que servirse desde el mismo sitio que esta página');
-
-paso('cargando Moguer: calles, casas y fachadas…');
-await new Promise((ok, mal) => {
-  const t0 = Date.now();
-  const mira = setInterval(() => {
-    if (w.listo) { clearInterval(mira); ok(); }
-    else if (Date.now() - t0 > 180000) { clearInterval(mira); mal(new Error('el visor tarda demasiado')); }
-  }, 150);
-});
-
-// su UI estorba: el rally trae la suya
-// se esconde, no se quita: su bucle sigue escribiendo el estado del mundo ahi
-for (const sel of ['#panel', '#ed']) {
-  const el = w.document.querySelector(sel);
-  if (el) { el.style.display = 'none'; el.style.pointerEvents = 'none'; }
-}
-// modo "a pie": es el que hace que el visor cargue las zonas segun donde estemos
-w.document.querySelector('#bVista')?.click();
-
 const teclas = new Set();
-const R = w.__rally = {
+const R = window.__rally = {
   P, teclas, vista: 0, auto: par.has('auto'), estado: null, cola: [], listo: false,
 };
 
-paso('metiendo el coche en Moguer…');
-const codigo = await (await fetch('rally/motor.js')).text();
+di('metiendo el coche en Moguer…');
 await new Promise((ok, mal) => {
-  const s = w.document.createElement('script');
-  s.type = 'module';
-  s.textContent = codigo;
-  w.document.body.appendChild(s);
+  const s2 = document.createElement('script');
+  s2.type = 'module';
+  s2.src = new URL('rally/motor.js', MIO).href;
+  s2.onerror = () => mal(new Error('no se pudo cargar rally/motor.js'));
+  document.body.appendChild(s2);
   const t0 = Date.now();
   const mira = setInterval(() => {
     if (R.listo) { clearInterval(mira); ok(); }
-    else if (Date.now() - t0 > 20000) { clearInterval(mira); mal(new Error('el motor no arrancó')); }
+    else if (Date.now() - t0 > 30000) { clearInterval(mira); mal(new Error('el motor no arrancó')); }
   }, 80);
 });
 window.__ir = m => R.ir(m);
-window.__rally = R;
-$('#carga').style.display = 'none';
+$('#rCarga').style.display = 'none';
 
 // ------------------------------------------------------------------ mandos
 addEventListener('keydown', e => {
@@ -195,15 +237,15 @@ if (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches) {
   sujeta('#tGas', 'arrowup'); sujeta('#tFre', 'arrowdown'); sujeta('#tMano', ' ');
   $('#tCam').addEventListener('click', () => { R.vista = (R.vista + 1) % 3; });
   $('#tRei').addEventListener('click', () => location.reload());
-  const ayuda = $('#ayuda');
+  const ayuda = $('#rAyuda');
   setTimeout(() => { ayuda.style.transition = 'opacity .6s'; ayuda.style.opacity = '0';
     setTimeout(() => { ayuda.style.display = 'none'; }, 700); }, 7000);
   addEventListener('contextmenu', e => e.preventDefault());
 }
 
 // ------------------------------------------------------------------ HUD
-const fmt = s => {
-  const m = Math.floor(s / 60), r = s - m * 60;
+const fmt = s2 => {
+  const m = Math.floor(s2 / 60), r = s2 - m * 60;
   return m ? `${m}:${r.toFixed(1).padStart(4, '0')}` : r.toFixed(1);
 };
 const MEJOR = 'rallys.mejor.' + P.nombre;
@@ -236,11 +278,16 @@ function pinta() {
     }
   }
   if (avisoHasta && performance.now() / 1000 > avisoHasta) { $('#aviso').style.opacity = 0; avisoHasta = 0; }
-  const est = w._moguer?.getEstado?.();
+  const est = window._moguer?.getEstado?.();
   if (est) $('#mundo').textContent = `Moguer 3D · ${est.urbanasBase}/${est.urbanasTotal} zonas urbanas · ${est.hd.length} en HD`;
   requestAnimationFrame(pinta);
 }
 requestAnimationFrame(pinta);
+})().catch(e => {
+  const t = document.getElementById('rCargaTxt');
+  if (t) t.textContent = String(e && e.message || e);
+  console.error(e);
+});
 </script>
 </body>
 </html>

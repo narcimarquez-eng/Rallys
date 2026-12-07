@@ -45,12 +45,16 @@ python3 -m http.server 8000
 y abrir <http://localhost:8000/Rallys/rally.html>. Si Moguer-3d está en otro
 sitio, se le dice: `rally.html?visor=/donde/este/demo/index.html`.
 
-Por dentro: el visor va en un `iframe` sin ratón, y el motor del rally
-(`rally/motor.js`) se inyecta **dentro** de él, así que importa su mismo three y
-mete el coche en su escena. La cámara se la toma prestada enganchándose al
-`updateMatrixWorld` de la suya, que three llama justo antes de dibujar. El visor
-se queda en modo «a pie» porque es el que carga las zonas según dónde estés, y el
-coche lo va arrastrando. De mis datos solo usa `pista/visor.json` (0,4 MB): el
+Por dentro no hay iframe ni copia: **la página del rally es el visor**. Se trae su
+`index.html`, se le pone un `<base>` a su carpeta para que sigan valiendo todas sus
+rutas y su `importmap`, y se vuelcan en esta misma página su cabecera, su cuerpo y
+sus scripts, en orden. Encima va el HUD del rally y al final `rally/motor.js`, que
+así corre en la misma página que él: mismo `three`, misma escena, misma cámara. El
+coche se mete en su escena y la cámara se le toma prestada enganchándose al
+`updateMatrixWorld` de la suya, que three llama justo antes de dibujar (parchear el
+prototipo del renderer no vale: en three el `render` es propio de la instancia). El
+visor se queda en modo «a pie», que es el que carga las zonas según dónde estés, y
+el coche lo va arrastrando. De mis datos solo usa `pista/visor.json` (0,4 MB): el
 eje, el firme, los controles y los muros de los golpes.
 
 ### `index.html` — el visor propio
