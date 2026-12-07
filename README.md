@@ -19,7 +19,41 @@ del casco histórico, baja a la ribera del Tinto y acaba subiendo a la ermita de
 Son calles de verdad, con su nombre, su ancho y su rasante: un tramo urbano estrecho
 tipo Montecarlo en el pueblo, y pista de tierra ancha en el campo.
 
-## Jugar
+## Dos maneras de jugarlo
+
+| | `rally.html` | `index.html` |
+|---|---|---|
+| Quién dibuja Moguer | **el visor de Moguer-3d, entero y sin tocar** | un visor propio, con una copia del tramo |
+| Hace falta | el repositorio de Moguer-3d al lado (344 MB) | nada más que esta carpeta (13 MB) |
+| Se ve | el pueblo completo: aceras, suelos, iglesia, arbolado, fachadas en HD | solo lo que hay a 42 m del tramo |
+| Sirve para | jugar de verdad | móvil, artefacto, cualquier sitio |
+
+### `rally.html` — el rally dentro de Moguer-3d
+
+Esta es la buena. No copia nada: carga el `demo/index.html` de Moguer-3d tal cual
+y le mete dentro el coche, las puertas de control y el cronómetro. El pueblo, el
+terreno, las calles, las fachadas, los balcones, las aceras y el arbolado son los
+suyos, con su luz y su carga de zonas por HD según dónde estés.
+
+Hace falta servir los dos repositorios bajo la misma raíz:
+
+```sh
+cd ..                      # la carpeta que tiene Rallys/ y Moguer-3d/ al lado
+python3 -m http.server 8000
+```
+
+y abrir <http://localhost:8000/Rallys/rally.html>. Si Moguer-3d está en otro
+sitio, se le dice: `rally.html?visor=/donde/este/demo/index.html`.
+
+Por dentro: el visor va en un `iframe` sin ratón, y el motor del rally
+(`rally/motor.js`) se inyecta **dentro** de él, así que importa su mismo three y
+mete el coche en su escena. La cámara se la toma prestada enganchándose al
+`updateMatrixWorld` de la suya, que three llama justo antes de dibujar. El visor
+se queda en modo «a pie» porque es el que carga las zonas según dónde estés, y el
+coche lo va arrastrando. De mis datos solo usa `pista/visor.json` (0,4 MB): el
+eje, el firme, los controles y los muros de los golpes.
+
+### `index.html` — el visor propio
 
 Hace falta un servidor web (la página carga `pista/tramo.json` por `fetch`):
 
@@ -27,7 +61,9 @@ Hace falta un servidor web (la página carga `pista/tramo.json` por `fetch`):
 python3 -m http.server 8000
 ```
 
-y abrir <http://localhost:8000/>.
+y abrir <http://localhost:8000/>. Este se basta solo, y es el que se puede abrir
+en el móvil o publicar suelto, pero el pueblo que dibuja es una reconstrucción
+parcial: solo lo que se ve desde el tramo, y sin aceras ni iglesia.
 
 - <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> o <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>: acelerar, frenar y girar.
 - <kbd>espacio</kbd>: freno de mano (derrapa, sobre todo en tierra).
@@ -109,18 +145,26 @@ coche: rebota flojo y sigue arañando el muro.
 python3 scripts/generar_pista.py          # espera Moguer-3d al lado; o MOGUER_3D=/ruta
 ```
 
+Y `scripts/pista_visor.py` saca de ahí `pista/visor.json`, que es lo único que
+necesita `rally.html`: el eje, el firme, los controles y los muros, ya en el marco
+del visor continuo de Moguer-3d (`X = E − 691697`, `Z = −(N − 4127550)`).
+
 Para cambiar el tramo, se editan los puntos de paso (`PASOS`) en el script, en UTM
 ETRS89 huso 29N (EPSG:25829). No hace falta ninguna dependencia: solo Python.
 
 ## Lo que todavía no hay
 
-- La iglesia (`iglesia.json`) de Moguer-3d: el modelo de Nuestra Señora de la Granada.
+En `rally.html` no falta nada del pueblo, porque lo pone Moguer-3d. Lo que falta es
+del coche: suspensión de verdad, daños, vueltas de campana, rivales y notas de tramo.
+
+En `index.html`, que dibuja su propia copia, sí faltan:
+
+- La iglesia (`iglesia.json`): el modelo de Nuestra Señora de la Granada.
 - De `naturaleza.json` solo se usan árboles y arbustos; faltan el herbazal, los arroyos y
   las láminas de agua.
 - Las aceras y los suelos (`suelos.json`).
 - Las fotos de fachada borrosas se usan tal cual. Moguer-3d sabe rehacerlas en Python y
   simularlas; aquí se coge la que trae `detalle.json` y ya.
-- Suspensión de verdad, daños, vueltas de campana, rivales y notas de tramo.
 
 ## Fuentes
 
