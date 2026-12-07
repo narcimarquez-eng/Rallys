@@ -32,6 +32,8 @@ y abrir <http://localhost:8000/>.
 - <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> o <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>: acelerar, frenar y girar.
 - <kbd>espacio</kbd>: freno de mano (derrapa, sobre todo en tierra).
 - <kbd>C</kbd>: cámara (persecución / aérea / capó) · <kbd>M</kbd>: mapa · <kbd>R</kbd>: reiniciar.
+- En móvil y tableta salen mandos en pantalla: volante abajo a la izquierda, acelerador y
+  freno abajo a la derecha, freno de mano encima, y cámara, mapa y reiniciar arriba.
 - El tiempo arranca al pisar el acelerador y se guarda el mejor en el navegador.
 - Los controles van cada 450 m; el último es la meta.
 - Hay 18 puertas de control: verde la salida, amarillas las intermedias, roja la meta.
