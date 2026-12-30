@@ -95,12 +95,19 @@ func _publico(suelo: ShaderMaterial) -> void:
 		if j - i > 10: var l := 1 if tramo.curvas[i] > 0 else -1; grupos.append([i + 2, j + 2, l, 5.0, 9.5, clampi((j - i) / 3, 6, 12), 0, 0]); grupos.append([i - 8, i - 7, l, 2.6, 3.0, 0, 1, 0])
 		i = j
 	for s in range(150, n - 60, 170): grupos.append([s, s + 2, 1 if (s / 170) % 2 else -1, 4.5, 7.0, _az.randi_range(2, 4), 0, 0]) # y alguno suelto por el camino
+	if tramo.pueblo: # la gente del pueblo, a las puertas
+		for s in range(16, n - 30, 9): grupos.append([s, s + 8, 1 if (s / 9) % 2 else -1, 0, 0, _az.randi_range(1, 5), 0, 0])
 	for g in grupos:
 		var puestos: Array[Vector3] = []; var por := {}; var centro := Vector3.ZERO
 		for q in g[5] + g[6] + g[7]:
 			for intento in 14:
-				var a := _az.randf_range(g[0], g[1]); var p := _junto(floori(a), g[2], _az.randf_range(g[3], g[4])) + tramo.rumbo(floori(a)) * (a - floorf(a)) * m1; p.y = tramo.altura(p.x, p.z)
-				if not _despejado(p) or _pendiente(p) > 0.75 or puestos.any(func(o): return o.distance_squared_to(p) < 0.55) or _borde(p) < 1.9: continue
+				var a := _az.randf_range(g[0], g[1]); var fu := _az.randf_range(g[3], g[4])
+				if tramo.pueblo: # en la acera, contra la pared, o detrás de las vallas donde haya sitio
+					var li: float = tramo.margen(floori(a), g[2]); if li < 0.8: continue
+					fu = _az.randf_range(1.5, minf(li - 0.5, 4.5)) if li > 2.6 else li - 0.45
+				var p := _junto(floori(a), g[2], fu) + tramo.rumbo(floori(a)) * (a - floorf(a)) * m1; p.y = tramo.altura(p.x, p.z)
+				if tramo.pueblo and (tramo.pueblo.toca(p.x, p.z, 0.25) or _a_la_via(p) < 0.3): continue
+				if not _despejado(p) or _pendiente(p) > 0.75 or puestos.any(func(o): return o.distance_squared_to(p) < 0.55) or _borde(p) < (0.25 if tramo.pueblo else 1.9): continue
 				puestos.append(p); centro += p
 				var cl: String = "medico" if q >= g[5] + g[6] else ("comisario" if q >= g[5] else ("niño" if _az.randf() < 0.13 else "adulto")); var quien: String = clases[cl][_az.randi() % clases[cl].size()]
 				var mira := tramo.punto(floori(a)) - p; var esc := _az.randf_range(0.95, 1.05)
@@ -120,6 +127,7 @@ func _a_la_via(p: Vector3) -> float: var i := tramo.cercano(p); return Vector2(p
 # ---------------------------------------------------------------- fauna
 
 func _fauna(suelo: ShaderMaterial) -> void:
+	if tramo.pista.fauna.is_empty(): return
 	var mat := _material(suelo, false); var n := tramo.n(); var cual := 0; var mallas := {}; var i := 75; var hay := REBANOS.filter(func(r): return r[0] in tramo.pista.fauna)
 	while i < n - 60:
 		var p := Vector3.INF
@@ -209,6 +217,7 @@ func recoger() -> void:
 # ---------------------------------------------------------------- flores
 
 func _flores() -> void:
+	if tramo.pista.flores <= 0.0: return
 	var lej := 85.0 if _alta else 42.0; var mat := ShaderMaterial.new(); mat.shader = load("res://sombreadores/flor.gdshader"); mat.set_shader_parameter("alcance", lej); _mats_flor.append(mat)
 	var mallas := {}
 	for f in FLORES: for v in 2: mallas[f + str(v)] = _malla(_modelos[f + str(v)].cerca if _alta else _modelos[f + str(v)].lejos)

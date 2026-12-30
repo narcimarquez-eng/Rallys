@@ -1,7 +1,8 @@
 # Rallys en Godot 4.8
 
-Versión de Rallys para **Android y PC**, aparte del juego web. Dos tramos cerrados, el **Puerto del Pinsapar**
-(5,3 km de sierra: tierra y grava, horquillas) y el **Cañón Rojo** (6,3 km de desierto entre mesetas, más rápido), con **18 coches
+Versión de Rallys para **Android y PC**, aparte del juego web. Tres tramos cerrados, el **Puerto del Pinsapar**
+(5,3 km de sierra: tierra y grava, horquillas) y el **Cañón Rojo** (6,3 km de desierto entre mesetas, más rápido) y **Moguer**
+(4,3 km por las calles de verdad del pueblo: losas, adoquín y asfalto entre casas encaladas), con **18 coches
 de rally y raid** esculpidos en Blender, del WRC al camión.
 
 ## Abrirlo
@@ -38,6 +39,11 @@ demostración con el piloto automático. Hay un récord por tramo y coche, con s
 - `herramientas/` (Godot no la importa), lo que genera los recursos:
   - `generar_tramo.py pinsapar|canon`: el tramo entero. **Para otra pista**, añade ahí su trazado y su relieve, y en `PISTAS`
     (`guiones/tramo.gd`) su nombre, suelos, plantas, rocas y fauna.
+  - `moguer/`: el tramo de Moguer. `generar.py` saca calles, relieve y 2.600 parcelas del proyecto Moguer-3d (Catastro, OpenStreetMap e IGN)
+    y levanta las fachadas en relieve con `fachadas.py`; `casas.py` describe **una a una, mirando su foto, las 96 casas del centro**
+    (plaza de Montemayor, Reyes Católicos, plaza del Cabildo, Andalucía, Castillo, 3 de Agosto y principio de Divina Pastora). Las demás
+    toman del Catastro la planta, las alturas y el color, y el reparto de huecos es verosímil, no el real. Para describir más, añade líneas ahí;
+    `retratos.tscn` las retrata de frente para compararlas. Luego `a_mallas.gd` las convierte en escenas.
   - `texturas.py`: baja las texturas y el cielo de Poly Haven y los empaqueta.
   - `blender/`: los coches. `coches_rally.py` define cada uno (cotas, faros, alerones, decoración), `taller.py` pone lo común
     (ruedas de tacos, jaula, baquets, faros auxiliares, barro, sombra de contacto) y `car_bodies.py` es el escultor de chapa
@@ -60,7 +66,7 @@ godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramien
 godot --headless --path . --fixed-fps 60 --script herramientas/prueba_vida.gd   # nadie en la pista; los rebaños huyen a tiempo
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_tiempo.gd
 ```
-Las cuatro últimas admiten también `-- --tramo=canon`.
+Las cuatro últimas admiten también `-- --tramo=canon`. Para Moguer: `--script herramientas/prueba_moguer.gd` (calzada sin huecos ni paredes; gente y vallas en su sitio).
 
 ## Exportar
 `export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) , **Windows** y **Web**. Hacen falta las
@@ -71,10 +77,11 @@ plantillas de exportación de Godot 4.8 y, para Android, el SDK y una clave de f
 godot --headless --path . --export-release Web salida/web/index.html && python3 herramientas/empaquetar_web.py
 ```
 Deja en `salida/artefacto/` la página (`web/artefacto.html`) con todo comprimido: al empezar baja unos 72 MB (motor, tramo, WRC y
-las texturas de PC o de móvil) y los otros 17 coches y el Cañón Rojo llegan de fondo.
+las texturas de PC o de móvil) y los otros 17 coches y los otros dos tramos llegan de fondo.
 
 ## Créditos
 Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos, arbustos y todo lo del Cañón Rojo (árboles carcaj, peñascos y suelos): [Poly Haven](https://polyhaven.com), CC0.
+Moguer: © Dirección General del Catastro (plantas, alturas y colores); © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL (calles); MDT02 © Instituto Geográfico Nacional, CC BY 4.0 (relieve). Suelos, revocos, tejas y naranjo: Poly Haven, CC0. Iglesia: Moguer-3d. Los rótulos de las tiendas son inventados.
 Coches: esculpidos con las herramientas de Hacer coches. Árboles: Mundos-.
 Cielos de lluvia (*Kloppenheim 07*), atardecer (*Belfast Sunset*) y niebla (*Overcast Soil*): Poly Haven, CC0.
 Público: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) vía rocketbox-threejs. Animales: animaJS. Flores: WeedsJS.

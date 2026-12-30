@@ -35,7 +35,11 @@ func _tipo(n: String) -> String: return n.get_slice("_", 0) if n.begins_with("ba
 
 ## Pieza «n» junto al punto i de la carretera, a «fuera» m de su borde (lado 1: izquierda, −1: derecha), girada «giro» respecto a quien viene
 func _pon(n: String, i: int, lado: int, fuera: float, giro := 0.0) -> void:
+	if tramo.pueblo: # entre casas: se arrima a la pared, y si no cabe no se pone
+		fuera = minf(fuera, tramo.margen(i, lado) - (0.4 if n != "bala" else 0.65))
+		if fuera < (0.3 if n != "cono" else 0.1): return
 	var r := tramo.rumbo(i); var x := Vector3.UP.cross(r).normalized(); var p := tramo.punto(i) + x * lado * (tramo.semianchos[posmod(i, tramo.n())] + fuera); p.y = tramo.altura(p.x, p.z)
+	if tramo.pueblo and tramo.pueblo.toca(p.x, p.z, 0.2): return
 	var t := _tipo(n); var malla: Mesh = _mallas[n]; var bb := malla.get_aabb()
 	var c := RigidBody3D.new(); c.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; c.freeze = true; c.collision_layer = 0; c.collision_mask = 0
 	c.mass = MASAS.get(t, 9.0); c.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; c.center_of_mass = Vector3(0, 0.25 if t == "cono" else minf(bb.end.y * 0.55, 1.7), 0); c.angular_damp = 0.8; c.linear_damp = 0.15
@@ -90,12 +94,23 @@ func _colocar() -> void:
 			for q in 2: _pon("cono", ap - 3 + q * 6, -fuera, 0.5)
 		if j - i > 24: _pon("aviso", j + 6, -fuera, 1.6)
 		i = j
+	if tramo.pueblo: # bocacalles cerradas con vallas; en los llanos grandes, una de cada tres
+		for l in [1, -1]:
+			var a := 14
+			while a < n - 12:
+				if _libre(a, l) < 2.4: a += 1; continue
+				var b := a
+				while b < n - 12 and _libre(b, l) >= 2.4: b += 1
+				for q in range(a, b, 1 if b - a <= 9 else 3): _pon("valla_%d" % ((q + l) % 4 + 1), q, l, 1.0, -l * PI / 2)
+				a = b
 	# controles: aviso amarillo, control rojo y banderolas a los dos lados
 	for k in [1, 2, 3]:
 		var c := tramo.indice(tramo.largo * k / 4.0)
 		for l in [1, -1]:
 			_pon("control_a", c - int(40.0 / m), l, 1.2); _pon("control_r", c, l, 1.0); _pon("banderola_naranja", c + 1, l, 2.2, 0.2 * l); _pon("cono", c - 3, l, 0.4)
 			_pon("valla_%d" % (k + 1 if k < 4 else 1), c + 5, l, 3.0, -l * PI / 2)
+
+func _libre(i: int, l: int) -> float: return tramo.margen(i, l)
 
 ## Pone todo otra vez en su sitio
 func recoger() -> void:

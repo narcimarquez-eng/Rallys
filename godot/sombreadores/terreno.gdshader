@@ -12,6 +12,7 @@ uniform float celdas = 1024.0;
 uniform bool lejano = false;
 uniform bool detalle = true;
 uniform bool desierto = false; // mesetas: estratos en las paredes y arena en lo llano
+uniform bool pueblo = false; // cemento entre las casas; las calles son malla aparte
 uniform float mojado = 0.0;
 varying vec3 mundo;
 varying float dist_cam;
@@ -63,9 +64,10 @@ void fragment() {
 		roca *= 1.0 - max(pista, orilla * 0.5);
 		float g = smoothstep(0.35, 0.65, m.b);
 		w3 = pista * (1.0 - g); w4 = pista * g; w0 *= 1.0 - pista; w1 *= 1.0 - pista; w5 *= 1.0 - pista;
-		rodera = (exp(-pow((lat - 0.85 + (medio - 0.5) * 0.5) / 0.38, 2.0)) + 0.35 * exp(-pow((lat - 2.1) / 0.4, 2.0))) * pista;
+		vec2 rd = vec2((lat - 0.85 + (medio - 0.5) * 0.5) / 0.38, (lat - 2.1) / 0.4); rd = exp(-rd * rd); rodera = (rd.x + 0.35 * rd.y) * pista;
 	}
 	w0 *= 1.0 - roca; w1 *= 1.0 - roca; w5 *= 1.0 - roca;
+	if (pueblo) { float u = lejano ? 0.0 : smoothstep(0.3, 0.6, m.a + (medio - 0.5) * 0.3); w0 = 1.0 - u; w1 = u; w5 = 0.0; w3 = 0.0; w4 = 0.0; roca = 0.0; pista = 0.0; rodera = 0.0; }
 	float peso[6] = {w0, w1, roca, w3, w4, w5};
 	const float esc[6] = {0.22, 0.25, 0.10, 0.30, 0.34, 0.28};
 	vec3 color = vec3(0.0); vec4 nr = vec4(0.0); float tot = 0.0;
@@ -90,7 +92,8 @@ void fragment() {
 		float y = mundo.y + (medio - 0.5) * 2.5 + (macro - 0.5) * 9.0, capa = ruido(vec2(y * 0.32, 3.0)), fina = ruido(vec2(y * 1.7, 9.0));
 		vec3 estrato = mix(vec3(0.95, 0.55, 0.40), vec3(1.55, 1.18, 0.92), smoothstep(0.25, 0.75, capa)) * mix(0.82, 1.14, fina);
 		color = mix(color * vec3(1.45, 1.02, 0.82), color * estrato, roca);
-	} else color = mix(color, color * vec3(1.12, 1.02, 0.80), (w0 + w1) * 0.7);
+	} else if (pueblo) color = mix(mix(color * 0.9, vec3(0.115, 0.125, 0.045) * (0.6 + dot(color, vec3(1.2))), smoothstep(0.4, 0.6, macro) * 0.75), vec3(dot(color, vec3(0.33))) * vec3(3.4, 3.2, 2.9), w1);
+	else color = mix(color, color * vec3(1.12, 1.02, 0.80), (w0 + w1) * 0.7);
 	color *= 1.0 - rodera * 0.24; // roderas: tierra apretada, más oscura y algo más lisa
 	color = mix(color, color * 1.14, pista * (1.0 - rodera) * 0.6);
 	vec2 nt = (nr.rg * 2.0 - 1.0) * (1.0 - smoothstep(40.0, 160.0, dist_cam)) * (1.0 - rodera * 0.4);

@@ -70,7 +70,8 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_entorno()
 	tramo = Tramo.new(); tramo.process_mode = PROCESS_MODE_PAUSABLE; add_child(tramo); tramo.cargar(alta, cual_tramo)
-	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); tramo.hierba.coche = coche; tramo.circuito.coche = coche; tramo.vida.coche = coche
+	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); if tramo.hierba: tramo.hierba.coche = coche
+	tramo.circuito.coche = coche; tramo.vida.coche = coche
 	tiempo.al_tramo(tramo, coche);
 	efectos = Efectos.new(); efectos.process_mode = PROCESS_MODE_PAUSABLE; add_child(efectos); efectos.montar(coche, alta); efectos.mojado = tiempo.mojado
 	camara = CamaraRally.new(); camara.coche = coche; camara.tramo = tramo; camara.modo = _cfg.get_value("opciones", "camara", 0); add_child(camara); camara.make_current()
@@ -260,10 +261,12 @@ func _disponibles() -> Array:
 	if OS.has_feature("web") and not _coches_web and FileAccess.file_exists("/coches.listo"): _coches_web = ProjectSettings.load_resource_pack("/coches.pck")
 	return Coche.fichas().keys().filter(func(k): return ResourceLoader.exists(Coche.CARPETA + k + "/carroceria.glb"))
 
-# Igual con los tramos: en la web el segundo llega después
+# Igual con los tramos: en la web el segundo y el tercero llegan después
 func _tramos() -> Array:
-	if OS.has_feature("web") and not ResourceLoader.exists("res://recursos/circuito/atlas_canon.webp") and FileAccess.file_exists("/canon.listo"):
-		for f in ["/canon.pck", "/canon_texturas.pck"]: ProjectSettings.load_resource_pack(f)
+	if OS.has_feature("web"):
+		for t in ["canon", "moguer"]:
+			if ResourceLoader.exists("res://recursos/circuito/atlas_%s.webp" % t) or not FileAccess.file_exists("/%s.listo" % t): continue
+			for f in ["/%s.pck", "/%s_texturas.pck"]: ProjectSettings.load_resource_pack(f % t)
 	return Tramo.PISTAS.keys().filter(func(k): return ResourceLoader.exists("res://recursos/circuito/%s.webp" % Tramo.PISTAS[k].atlas))
 
 func cambiar_coche(paso: int) -> void:

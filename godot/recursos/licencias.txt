@@ -104,3 +104,5 @@ SOFTWARE.
 
 Batería de la música: uzu-drumkit (Mot4i, Switch Angel, Ludens), dominio público (Unlicense).
 Suelos, cielos, rocas y plantas: Poly Haven, CC0.
+
+Moguer: © Dirección General del Catastro (casas); © colaboradores de OpenStreetMap, ODbL (calles); MDT02 © Instituto Geográfico Nacional de España, CC BY 4.0 (relieve).

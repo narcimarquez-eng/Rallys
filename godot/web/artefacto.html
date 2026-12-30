@@ -66,7 +66,7 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
     await Promise.all([motor.init('index'), motor.preloadFile(texturas, '/texturas.pck')]);
     await motor.startGame({ onProgress() {} });
     $('carga').classList.add('fuera'); $('canvas').focus();
-    // Los otros 17 coches y el segundo tramo llegan mientras se juega; el menú avisa cuando están
+    // Los otros 17 coches y los otros tramos llegan mientras se juega; el menú avisa cuando están
     const traer = async (listo, ...archivos) => {
       for (let i = 0; i < 3; i++) try {
         for (const [de, a] of archivos) motor.copyToFS(a, await (await window.fetch(de)).arrayBuffer());
@@ -74,7 +74,7 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
       } catch (e) { console.error(listo, e); await new Promise((r) => setTimeout(r, 4000)); }
     };
     await traer('/coches.listo', ['coches.pck', '/coches.pck']);
-    await traer('/canon.listo', ['canon.pck', '/canon.pck'], [texturas.replace('texturas', 'canon'), '/canon_texturas.pck']);
+    for (const t of ['canon', 'moguer']) await traer(`/${t}.listo`, [t + '.pck', `/${t}.pck`], [texturas.replace('texturas', t), `/${t}_texturas.pck`]);
   };
   // Empieza con un toque: así el navegador deja sonar el audio
   $('jugar').onclick = () => {

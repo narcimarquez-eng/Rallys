@@ -53,7 +53,10 @@ func al_tramo(t: Tramo, coche: Coche) -> void:
 
 func _al_tramo() -> void:
 	if _suelo == null: return
-	var t: Tramo = get_meta("tramo"); var d: Dictionary = TIEMPOS[cual]; t.agarre = d.get("agarre", 1.0); _suelo.set_shader_parameter("mojado", mojado); _lluvia.visible = cual == "lluvia"
+	var t: Tramo = get_meta("tramo"); var d: Dictionary = TIEMPOS[cual]; t.agarre = d.get("agarre", 1.0); _suelo.set_shader_parameter("mojado", mojado);
+	if t.pueblo: for m in t.pueblo.mats: m.set_shader_parameter("mojado", mojado)
+	if t.pueblo and _web: _amb.ambient_light_sky_contribution = 0.3; _amb.ambient_light_color = Color(0.80, 0.87, 1.0) if cual != "atardecer" else Color(0.85, 0.78, 0.85); _amb.ambient_light_energy = d.ambiente * 0.52; _sol.light_energy = d.sol[1] * 0.42 # paredes blancas: con la luz de los otros tramos, unas se queman y otras se quedan negras
+	_lluvia.visible = cual == "lluvia"
 	var f: float = d.get("faros", 0.0); _faro.visible = f > 0.0; _faro.light_energy = f * (2.5 if _web else 5.0)
 
 func _process(dt: float) -> void:

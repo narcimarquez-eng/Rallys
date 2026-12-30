@@ -6,6 +6,10 @@ const SUELOS := {
 	"tierra": {"nombre": "Tierra", "agarre": 0.68, "rodadura": 0.032, "bache": 0.016, "polvo": Color(0.66, 0.52, 0.36), "sonido": 0.8},
 	"grava": {"nombre": "Grava", "agarre": 0.74, "rodadura": 0.028, "bache": 0.02, "polvo": Color(0.62, 0.59, 0.54), "sonido": 1.0},
 	"cuneta": {"nombre": "Cuneta", "agarre": 0.58, "rodadura": 0.06, "bache": 0.03, "polvo": Color(0.5, 0.4, 0.28), "sonido": 0.7},
+	"asfalto": {"nombre": "Asfalto", "agarre": 0.98, "rodadura": 0.014, "bache": 0.004, "polvo": Color(0.5, 0.48, 0.45), "sonido": 0.12, "limpio": true},
+	"adoquin": {"nombre": "Adoquín", "agarre": 0.84, "rodadura": 0.02, "bache": 0.012, "polvo": Color(0.52, 0.5, 0.46), "sonido": 0.4, "limpio": true},
+	"losas": {"nombre": "Losas", "agarre": 0.88, "rodadura": 0.016, "bache": 0.004, "polvo": Color(0.55, 0.52, 0.47), "sonido": 0.15, "limpio": true},
+	"acera": {"nombre": "Acera", "agarre": 0.86, "rodadura": 0.02, "bache": 0.006, "polvo": Color(0.55, 0.52, 0.47), "sonido": 0.2, "limpio": true},
 	"hierba": {"nombre": "Hierba", "agarre": 0.55, "rodadura": 0.075, "bache": 0.03, "polvo": Color(0.45, 0.43, 0.28), "sonido": 0.45},
 }
 ## Lo que distingue a cada tramo. árboles: [modelo, tinte de las hojas]; hierba: cuánta, 0…1; fauna: qué rebaños
@@ -15,6 +19,8 @@ const PISTAS := {
 	"canon": {"nombre": "Cañón Rojo", "firme": "arena y piedra", "suelo": "canon", "atlas": "atlas_canon", "arboles": [["quiver_tree_01", Color.WHITE], ["quiver_tree_02", Color.WHITE], ["dead_quiver_trunk", Color.WHITE]], "foto": 9.0, "matas": ["shrub_03"], "tinte_matas": Color(1.7, 1.45, 0.95),
 		"rocas": ["namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_05"], "tinte_rocas": Color(2.0, 1.36, 1.0), "hierba": 0.13, "flores": 0.25, "fauna": ["goat", "mouflon", "alpine-ibex"],
 		"polvo": {"tierra": Color(0.72, 0.42, 0.26), "grava": Color(0.74, 0.56, 0.38), "cuneta": Color(0.62, 0.34, 0.2), "hierba": Color(0.66, 0.42, 0.26)}},
+	"moguer": {"nombre": "Moguer", "firme": "asfalto, losas y adoquín", "pueblo": true, "suelo": "moguer", "atlas": "atlas_moguer", "arboles": [["palmera_datilera", Color(1.0, 1.0, 0.85)], ["tree_small_02", Color(0.40, 0.62, 0.30)], ["pino_pinonero", Color(1.0, 1.0, 0.88)]], "foto": 15.0, "matas": [], "tinte_matas": Color.WHITE,
+		"rocas": [], "tinte_rocas": Color.WHITE, "hierba": 0.0, "flores": 0.0, "fauna": [], "polvo": {"hierba": Color(0.62, 0.5, 0.36)}},
 }
 const TROZO := 64 # celdas por trozo de terreno
 const PASOS := [1, 2, 4, 8]
@@ -29,6 +35,9 @@ var curvas := PackedFloat32Array()   # 1/m, + a la izquierda
 var peraltes := PackedFloat32Array()
 var firmes := PackedFloat32Array()
 var alta := false
+var huecos := [] # en un pueblo: metros libres a izquierda y derecha del eje, hasta la primera casa
+var pueblo: Pueblo
+var _alza := 0.0 # lo que la calle va por encima del terreno
 var hierba: Hierba
 var circuito: Circuito
 var vida: Vida
@@ -58,6 +67,7 @@ func cargar(calidad_alta: bool, cual_ := "pinsapar") -> void:
 	_terreno(crudo, n1)
 	_lejos(d)
 	_colision(n1)
+	if pista.has("pueblo"): huecos = d.huecos; _alza = 0.15; pueblo = Pueblo.new(); add_child(pueblo); pueblo.montar(self, d, alta)
 	_vegetacion()
 	circuito = Circuito.new(); add_child(circuito); circuito.montar(self, alta)
 	vida = Vida.new(); add_child(vida); vida.montar(self, _mat_suelo, alta)
@@ -73,13 +83,14 @@ func _lee_tabla(nombre: String) -> PackedFloat32Array:
 func altura(x: float, z: float) -> float:
 	var u := clampf((x + lado * 0.5) / celda, 0.0, celdas - 0.001); var v := clampf((z + lado * 0.5) / celda, 0.0, celdas - 0.001)
 	var i := int(u); var j := int(v); var fx := u - i; var fz := v - j; var k := j * (celdas + 1) + i; var w := celdas + 1
-	return lerpf(lerpf(_alturas[k], _alturas[k + 1], fx), lerpf(_alturas[k + w], _alturas[k + w + 1], fx), fz)
+	return lerpf(lerpf(_alturas[k], _alturas[k + 1], fx), lerpf(_alturas[k + w], _alturas[k + w + 1], fx), fz) + _alza
 
-## Tipo de suelo en un punto: "tierra", "grava", "cuneta" o "hierba"
+## Tipo de suelo en un punto, de los de SUELOS
 func suelo(x: float, z: float) -> String:
 	var u := clampi(roundi((x + lado * 0.5) / celda), 0, celdas); var v := clampi(roundi((z + lado * 0.5) / celda), 0, celdas)
 	var k := (v * (celdas + 1) + u) * 4
 	var borde := absf(_mapa[k] - 127.5) / 10.0 - _mapa[k + 1] / 20.0
+	if pueblo: return ("asfalto" if _mapa[k + 2] < 64 else "adoquin" if _mapa[k + 2] < 192 else "losas") if borde < 0.05 else "acera" if borde < 2.5 or _mapa[k + 3] > 90 else "hierba"
 	if borde > 2.4: return "hierba"
 	if borde > 0.3: return "cuneta"
 	return "grava" if _mapa[k + 2] > 127 else "tierra"
@@ -87,6 +98,8 @@ func suelo(x: float, z: float) -> String:
 func polvo(tipo: String) -> Color: return pista.get("polvo", {}).get(tipo, SUELOS[tipo].polvo)
 func n() -> int: return puntos.size()
 func indice(s: float) -> int: return posmod(int(s / largo * n()), n())
+## En un pueblo, metros del borde de la calzada a la pared más cercana de ese lado (1 izquierda, −1 derecha), mirando también los puntos vecinos
+func margen(i: int, l: int) -> float: return range(i - 2, i + 3).reduce(func(m, k): return minf(m, huecos[posmod(k, n())][0 if l > 0 else 1] - semianchos[posmod(k, n())]), 99.0)
 func paso() -> float: return largo / n()
 func punto(i: int) -> Vector3: return puntos[posmod(i, n())]
 func rumbo(i: int) -> Vector3: return (punto(i + 1) - punto(i - 1)).normalized()
@@ -135,7 +148,7 @@ func _material_suelo(alt: PackedByteArray, nor: PackedByteArray, n1: int, tam: f
 	var t := "2048" if alta and ResourceLoader.exists("res://recursos/terreno/%s_color_2048.webp" % pista.suelo) else "1024"
 	m.set_shader_parameter("suelo_color", load("res://recursos/terreno/%s_color_%s.webp" % [pista.suelo, t]))
 	m.set_shader_parameter("suelo_normal", load("res://recursos/terreno/%s_normal_%s.webp" % [pista.suelo, t]))
-	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta); m.set_shader_parameter("desierto", cual == "canon")
+	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta); m.set_shader_parameter("desierto", cual == "canon"); m.set_shader_parameter("pueblo", pista.has("pueblo"))
 	return m
 
 func _terreno(crudo: PackedByteArray, n1: int) -> void:
@@ -285,6 +298,7 @@ func _vegetacion() -> void:
 		var c := CollisionShape3D.new(); c.shape = formas[t]
 		c.transform = Transform3D(Basis(Vector3.UP, rocas[k + 3]).scaled(Vector3.ONE * e), Vector3(rocas[k], rocas[k + 1], rocas[k + 2])) * _al_origen(ro[t]); piedra.add_child(c)
 	# hierba: briznas alrededor de la cámara y, de la tabla, unas cuantas matas altas
+	if pista.hierba <= 0.0: return
 	hierba = Hierba.new(); add_child(hierba); hierba.montar(self, _mat_suelo, alta)
 	var lej_h := 70.0 if alta else 36.0; var parte := 0.32 if alta else 0.22; var mata_h := hierba.de_matas(_mat_suelo, lej_h); var mallas_h := []
 	for i in 4: mallas_h.append(Hierba.mata(20 + i, alta))
