@@ -36,10 +36,11 @@ func _init() -> void:
 	quit()
 ''' % tmp)
 subprocess.run(['godot', '--headless', '--path', tmp, '--script', tmp + '/e.gd'], check=True, capture_output=True)
-pesos = {}
+pesos = {}; TROZO = 28 * 2 ** 20 # el artefacto admite 32 MB por archivo
 for nom, origen in [('index.wasm', WEB + 'index.wasm')] + [(k + '.pck', f'{tmp}/{k}.pck') for k in planes]:
-    d = open(origen, 'rb').read(); z = gzip.compress(d, 9, mtime=0); sal = nom.replace('.', '_') + '.bin'; open(SAL + sal, 'wb').write(z)
-    pesos[nom] = {'archivo': sal, 'bytes': len(d), 'gz': len(z)}; print(nom.ljust(20), f'{len(d)/1e6:6.1f} MB → {len(z)/1e6:5.1f} MB')
+    d = open(origen, 'rb').read(); z = gzip.compress(d, 9, mtime=0); n = -(-len(z) // TROZO); sal = [nom.replace('.', '_') + (f'_{i + 1}' if n > 1 else '') + '.bin' for i in range(n)]
+    for i, a in enumerate(sal): open(SAL + a, 'wb').write(z[i * TROZO:(i + 1) * TROZO])
+    pesos[nom] = {'archivos': sal, 'bytes': len(d), 'gz': len(z)}; print(nom.ljust(20), f'{len(d)/1e6:6.1f} MB → {len(z)/1e6:5.1f} MB')
 for a in ['index.js', 'index.audio.worklet.js', 'index.audio.position.worklet.js']: shutil.copy(WEB + a, SAL)
 shutil.copy(RAIZ + '/web/cartel.jpg', SAL)
 html = open(RAIZ + '/web/artefacto.html').read().replace('/*PESOS*/', json.dumps(pesos)); open(SAL + 'index.html', 'w').write(html); shutil.rmtree(tmp)

@@ -48,8 +48,9 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
   window.fetch = async (url, op) => {
     const n = String(url.url || url).split('/').pop().split('?')[0], p = PESOS[n];
     if (!p) return pedir(url, op);
-    const r = await pedir(p.archivo);
-    if (!r.ok) throw new Error('no se pudo descargar ' + p.archivo);
+    const trozos = await Promise.all(p.archivos.map(async (a) => { const r = await pedir(a); if (!r.ok) throw new Error('no se pudo descargar ' + a); return r.body; }));
+    const { readable, writable } = new TransformStream(); // los trozos, uno detrás de otro
+    (async () => { for (const [i, t] of trozos.entries()) await t.pipeTo(writable, { preventClose: i < trozos.length - 1 }); })().catch((e) => writable.abort(e).catch(() => {}));
     const cuenta = new TransformStream({ transform(t, c) {
       if (primero.includes(n)) {
         recibido += t.byteLength; $('barra').firstElementChild.style.width = Math.min(100, recibido / total * 100) + '%';
@@ -57,7 +58,7 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
       }
       c.enqueue(t);
     } });
-    return new Response(r.body.pipeThrough(cuenta).pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': n.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
+    return new Response(readable.pipeThrough(cuenta).pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': n.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
   };
   const arrancar = async () => {
     const motor = new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', mainPack: 'juego.pck', canvas: $('canvas'), focusCanvas: true, gdextensionLibs: [],

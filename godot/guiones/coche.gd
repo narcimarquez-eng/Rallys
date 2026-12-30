@@ -32,7 +32,7 @@ var agarre_suelto := 1.0
 var giro_max := 0.6
 var aire := 0.9
 var tono := 1.0 # del motor: los eléctricos silban y el camión ronca
-# Medidas (medidas.json, las saca herramientas/exportar_coches.cjs)
+# Medidas (medidas.json, las saca herramientas/blender/taller.py)
 var radio := 0.339
 var ejes := 1.3        # media batalla
 var via := 0.88        # del centro al apoyo de cada rueda
@@ -128,6 +128,8 @@ func _acabados(cuerpo: Node3D) -> void:
 			var nom := mat.resource_name
 			if nom in ["pintura", "techo"]: # chapa: con mucho metal se ve negra a la sombra
 				mat.metallic = minf(mat.metallic, 0.35); mat.roughness = clampf(mat.roughness, 0.22, 0.5) if mat.roughness < 0.55 else mat.roughness
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC # rótulos nítidos de lado
+				mat.clearcoat_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"; mat.clearcoat = 0.8; mat.clearcoat_roughness = 0.08
 			if nom.begins_with("pilotos"): _pilotos.append(mat)
 			if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or nom in ["faros", "pilotos", "intermitentes"]: opaca = false
 		if not opaca: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

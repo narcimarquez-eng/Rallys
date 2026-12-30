@@ -1,8 +1,8 @@
 # Rallys en Godot 4.8
 
 Versión de Rallys para **Android y PC**, aparte del juego web. Un tramo de montaña cerrado de 5,3 km (**Puerto del
-Pinsapar**: tierra y grava, horquillas, cinco cambios de rasante) con los **18 coches** del catálogo de
-Hacer coches, del WRC al camión.
+Pinsapar**: tierra y grava, horquillas, cinco cambios de rasante) con **18 coches de rally y
+raid** esculpidos en Blender, del WRC al camión.
 
 ## Abrirlo
 Con [Godot 4.8](https://godotengine.org/download) (la versión normal, sin .NET): **Importar** → `godot/project.godot` → **F5**.
@@ -30,9 +30,11 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
 - `herramientas/` (Godot no la importa), lo que genera los recursos:
   - `generar_tramo.py`: el tramo entero. **Para otra pista**, cambia `VERTICES`, `SALTOS`, `FIRMES` y `monte()`.
   - `texturas.py`: baja las texturas y el cielo de Poly Haven y los empaqueta.
-  - `exportar_coches.cjs <carpeta de Hacer-coches->`: saca los coches con el exportador «Para Godot» de la propia app. **Si
-    cambias un coche allí, vuelve a ejecutarlo.** Para añadir uno, ponlo antes en `recursos/coches/fichas.json`, que es
-    donde está cómo se conduce cada uno (masa, potencia, tracción, suspensión, agarre).
+  - `blender/`: los coches. `coches_rally.py` define cada uno (cotas, faros, alerones, decoración), `taller.py` pone lo común
+    (ruedas de tacos, jaula, baquets, faros auxiliares, barro, sombra de contacto) y `car_bodies.py` es el escultor de chapa
+    de Hacer coches. Para rehacer uno (unos 10 s; pide `pip install bpy pillow numpy`):
+    `python herramientas/blender/coches_rally.py recursos/coches rally_wrc`. Cómo se conduce cada uno (masa, potencia,
+    tracción, suspensión, agarre) está en `recursos/coches/fichas.json`.
   - `preparar_modelos.mjs`: aligera los árboles y las plantas (con gltf-transform).
   - `sonidos.py`: sintetiza los sonidos.
   - `guiones/hacer_fotos.tscn` (se abre con Godot) hace las fotos de los árboles lejanos y las matas de hierba.
@@ -58,4 +60,4 @@ las texturas de PC o de móvil) y los otros 17 coches llegan de fondo.
 
 ## Créditos
 Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos, arbustos y hierba: [Poly Haven](https://polyhaven.com), CC0.
-Coches: Hacer coches. Árboles: Mundos-.
+Coches: esculpidos con las herramientas de Hacer coches. Árboles: Mundos-.
