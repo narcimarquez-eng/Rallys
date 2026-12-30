@@ -22,6 +22,8 @@ var curvas := PackedFloat32Array()   # 1/m, + a la izquierda
 var peraltes := PackedFloat32Array()
 var firmes := PackedFloat32Array()
 var alta := false
+var hierba: Hierba
+var circuito: Circuito
 
 var _alturas := PackedFloat32Array()
 var _mapa := PackedByteArray()
@@ -46,7 +48,7 @@ func cargar(calidad_alta: bool) -> void:
 	_lejos(d)
 	_colision(n1)
 	_vegetacion()
-	_senales()
+	circuito = Circuito.new(); add_child(circuito); circuito.montar(self, alta)
 
 func _lee(nombre: String, tam: int) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(_dir + nombre + ".bin").decompress(tam, FileAccess.COMPRESSION_GZIP)
@@ -268,21 +270,15 @@ func _vegetacion() -> void:
 		if not formas.has(t): formas[t] = ro[t][0].create_convex_shape(true, true)
 		var c := CollisionShape3D.new(); c.shape = formas[t]
 		c.transform = Transform3D(Basis(Vector3.UP, rocas[k + 3]).scaled(Vector3.ONE * e), Vector3(rocas[k], rocas[k + 1], rocas[k + 2])) * _al_origen(ro[t]); piedra.add_child(c)
-	# hierba
-	var mata := _cruz(1.4, 0.4667)
-	var lej_h := 75.0 if alta else 42.0
-	var mh := []
-	for t in [["", Color(0.8, 0.84, 0.5)], ["_seca", Color(0.76, 0.72, 0.54)]]: mh.append(follaje(load("res://recursos/naturaleza/hierba%s_foto.png" % t[0]), 0.12, 0.85, lej_h, t[1], 0.28))
-	_siembra(_lee_tabla("hierba"), 24.0, func(tipo: int, ts: Array):
-		if not alta: ts = ts.filter(func(t): return fmod(absf(t.origin.x * 7.13), 1.0) < 0.6)
-		if ts.size(): _multi(mata, Transform3D.IDENTITY, ts, 0.0, lej_h + 17.0, false, mh[tipo]))
-
-func _cruz(ancho: float, alto: float) -> ArrayMesh: # tres láminas cruzadas
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_normal(Vector3.UP)
-	for i in 3:
-		var d := Vector3(cos(i * PI / 3), 0, sin(i * PI / 3)) * ancho / 2; var h := Vector3(0, alto, 0)
-		for q in [[-d, Vector2(0, 1)], [d, Vector2(1, 1)], [d + h, Vector2(1, 0)], [-d, Vector2(0, 1)], [d + h, Vector2(1, 0)], [-d + h, Vector2(0, 0)]]: st.set_uv(q[1]); st.add_vertex(q[0])
-	return st.commit()
+	# hierba: briznas alrededor de la cámara y, de la tabla, unas cuantas matas altas
+	hierba = Hierba.new(); add_child(hierba); hierba.montar(self, _mat_suelo, alta)
+	var lej_h := 70.0 if alta else 36.0; var parte := 0.32 if alta else 0.22; var mata_h := hierba.de_matas(_mat_suelo, lej_h); var mallas_h := []
+	for i in 4: mallas_h.append(Hierba.mata(20 + i, alta))
+	var cuenta := [0]
+	_siembra(_lee_tabla("hierba"), 24.0, func(_tipo: int, ts: Array):
+		ts = ts.filter(func(t): return fmod(absf(t.origin.x * 7.13), 1.0) < parte)
+		cuenta[0] += 1
+		if ts.size(): _multi(mallas_h[cuenta[0] % 4], Transform3D.IDENTITY, ts, 0.0, lej_h + 17.0, false, mata_h))
 
 func _al_origen(m: Array) -> Transform3D: # los juegos de Poly Haven traen las piezas en fila: se centran
 	var bb: AABB = m[1] * (m[0] as Mesh).get_aabb(); var t: Transform3D = m[1]
@@ -295,57 +291,3 @@ func _cerca(x: float, z: float) -> bool:
 		var k := (clampi(v + d[1], 0, celdas) * (celdas + 1) + clampi(u + d[0], 0, celdas)) * 4
 		if _mapa[k] > 1 and _mapa[k] < 254: return true
 	return false
-
-# ---------------------------------------------------------------- señales: arco de meta, flechas en las curvas y estacas en los controles
-
-func _mat(c: Color, rug := 0.6) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = rug; return m
-
-func _caja(padre: Node3D, tam: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var c := BoxMesh.new(); c.size = tam; c.material = mat
-	var i := MeshInstance3D.new(); i.mesh = c; i.position = pos; i.visibility_range_end = 400.0; padre.add_child(i); return i
-
-func _senales() -> void:
-	var rojo := _mat(Color(0.75, 0.05, 0.05)); var blanco := _mat(Color(0.92, 0.92, 0.9)); var negro := _mat(Color(0.03, 0.03, 0.03))
-	# arco
-	var arco := Node3D.new(); arco.transform = salida(0); add_child(arco)
-	arco.basis = Basis(Vector3.UP, atan2(rumbo(0).x, rumbo(0).z))
-	var s := StaticBody3D.new(); s.collision_layer = 2; arco.add_child(s)
-	for x in [-6.6, 6.6]:
-		_caja(arco, Vector3(0.7, 5.6, 0.7), Vector3(x, 2.5, 0), rojo)
-		var c := CollisionShape3D.new(); var f := BoxShape3D.new(); f.size = Vector3(0.7, 6, 0.7); c.shape = f; c.position = Vector3(x, 2.5, 0); s.add_child(c)
-	_caja(arco, Vector3(13.9, 1.3, 0.72), Vector3(0, 5.6, 0), rojo)
-	for i in 28:
-		for j in 2: _caja(arco, Vector3(0.48, 0.24, 0.74), Vector3(-6.48 + i * 0.48, 4.83 - j * 0.24, 0), blanco if (i + j) % 2 else negro)
-	for lado_ in [1, -1]:
-		var l := Label3D.new(); l.text = "RALLYS  ·  PUERTO DEL PINSAPAR"; l.font_size = 120; l.pixel_size = 0.0058; l.outline_size = 0
-		l.position = Vector3(0, 5.65, 0.38 * lado_); l.rotation.y = 0.0 if lado_ > 0 else PI; arco.add_child(l)
-	# flechas por fuera de las curvas cerradas
-	var flecha := _textura_flecha(); var mizq := _mat(Color.WHITE, 0.5); mizq.albedo_texture = flecha; mizq.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mder: StandardMaterial3D = mizq.duplicate(); mder.uv1_scale = Vector3(-1, 1, 1)
-	var q := QuadMesh.new(); q.size = Vector2(1.5, 0.75); var i := 20
-	while i < n() - 10:
-		if absf(curvas[i]) > 0.0165:
-			var x := Vector3.UP.cross(rumbo(i)).normalized(); var fuera := -signf(curvas[i])
-			var p := punto(i) + x * fuera * (semianchos[i] + 2.1); p.y = altura(p.x, p.z)
-			var nodo := Node3D.new(); nodo.position = p; add_child(nodo)
-			var hacia := (punto(i - 14) - p); nodo.rotation.y = atan2(hacia.x, hacia.z)
-			var m := MeshInstance3D.new(); m.mesh = q; m.material_override = mizq if curvas[i] > 0 else mder; m.position.y = 1.15; m.visibility_range_end = 300.0; nodo.add_child(m)
-			for dx in [-0.5, 0.5]: _caja(nodo, Vector3(0.06, 1.3, 0.05), Vector3(dx, 0.5, -0.04), blanco)
-			i += 7
-		else: i += 1
-	for k in [1, 2, 3]: # puntos de control
-		var j := indice(largo * k / 4.0); var x := Vector3.UP.cross(rumbo(j)).normalized()
-		for l in [-1, 1]:
-			var p: Vector3 = punto(j) + x * l * (semianchos[j] + 1.2); p.y = altura(p.x, p.z)
-			var nodo := Node3D.new(); nodo.position = p; nodo.rotation.y = atan2(rumbo(j).x, rumbo(j).z); add_child(nodo)
-			_caja(nodo, Vector3(0.08, 3.4, 0.08), Vector3(0, 1.5, 0), blanco)
-			_caja(nodo, Vector3(0.75, 2.2, 0.03), Vector3(0.42 * l, 2.0, 0), _mat(Color(0.95, 0.55, 0.02)))
-
-func _textura_flecha() -> ImageTexture:
-	var im := Image.create(128, 64, true, Image.FORMAT_RGBA8)
-	for y in 64:
-		for x in 128:
-			var k := posmod(x - absi(y - 32), 43); im.set_pixel(x, y, Color(0.85, 0.05, 0.04) if k < 20 else Color(0.95, 0.95, 0.93))
-	im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)

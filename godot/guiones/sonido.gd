@@ -10,7 +10,7 @@ func montar(c: Coche) -> void:
 	for n in ["motor", "grava", "derrape", "viento"]:
 		var w: AudioStreamWAV = load("res://recursos/sonido/%s.wav" % n); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate)
 		_p[n] = _nuevo(w); _p[n].volume_db = -80; _p[n].play()
-	for n in ["golpe", "pitido", "salida", "control", "valvula"]: _p[n] = _nuevo(load("res://recursos/sonido/%s.wav" % n))
+	for n in ["golpe", "pitido", "salida", "control", "valvula", "chapa"]: _p[n] = _nuevo(load("res://recursos/sonido/%s.wav" % n))
 
 func _nuevo(w: AudioStream) -> AudioStreamPlayer:
 	var a := AudioStreamPlayer.new(); a.stream = w; add_child(a); return a

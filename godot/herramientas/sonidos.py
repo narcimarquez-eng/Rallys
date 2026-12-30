@@ -24,3 +24,6 @@ t = np.arange(int(R * .5)) / R; guarda('golpe', np.exp(-t * 14) * np.sin(2 * np.
 for nom, f, d in (('pitido', 620, .18), ('salida', 1240, .55), ('control', 990, .16)):
     t = np.arange(int(R * d)) / R; e = np.minimum(1, t * 200) * np.minimum(1, (d - t) * 60); guarda(nom, e * (np.sin(2 * np.pi * f * t) + .3 * np.sin(4 * np.pi * f * t)), .5)
 t = np.arange(int(R * .35)) / R; guarda('valvula', np.exp(-t * 13) * rng.normal(size=len(t)) * np.minimum(1, t * 300), .5)
+rc = np.random.default_rng(8); t = np.arange(int(R * .7)) / R  # chapa: modos de placa que se apagan, con el golpe seco y un rebote
+g = sum(a * np.exp(-t * d) * np.sin(2 * np.pi * f * t + rc.random() * 6.28) for f, a, d in ((212, 1, 11), (388, .8, 13), (571, .7, 15), (934, .55, 18), (1420, .4, 22), (2130, .3, 27), (3290, .2, 34))) + .7 * np.exp(-t * 70) * rc.normal(size=len(t))
+r = int(R * .16); g[r:] += .35 * g[:-r]; guarda('chapa', np.tanh(g * .9) * np.minimum(1, (t[-1] - t) * 40), .7)

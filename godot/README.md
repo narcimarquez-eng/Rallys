@@ -23,7 +23,11 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
 ## Cómo está hecho
 - `guiones/coche.gd`: la física. Suspensión por rayos en cada rueda, neumáticos con caída de agarre y círculo de
   fricción, cambio automático y ayudas. Usa los datos y los agarres por superficie del juego web.
-- `guiones/tramo.gd`: terreno, choques, vegetación y señales. `sombreadores/terreno.gdshader` levanta el terreno con el
+- `guiones/hierba.gd` y `sombreadores/hierba.gdshader`: hierba de briznas sueltas (sin láminas) en tres alfombras que siguen a la
+  cámara; el sombreador las apoya en el terreno, las quita de la carretera, las mece y las tumba bajo el coche.
+- `guiones/circuito.gd`: arco, banderolas, señales, vallas, conos y paja. Todo menos el arco se cae si el coche lo toca y vuelve a su
+  sitio al empezar otra carrera. Los modelos salen de `python herramientas/blender/circuito.py recursos/circuito`.
+- `guiones/tramo.gd`: terreno, choques, vegetación. `sombreadores/terreno.gdshader` levanta el terreno con el
   mapa de alturas y pinta la carretera según la distancia a su eje.
 - `guiones/principal.gd`: carrera, menús y ambiente. `marcador.gd`, `tactil.gd`, `camara.gd`, `efectos.gd`, `sonido.gd`
   y `piloto.gd`, lo que dicen sus nombres.
@@ -37,7 +41,7 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
     tracción, suspensión, agarre) está en `recursos/coches/fichas.json`.
   - `preparar_modelos.mjs`: aligera los árboles y las plantas (con gltf-transform).
   - `sonidos.py`: sintetiza los sonidos.
-  - `guiones/hacer_fotos.tscn` (se abre con Godot) hace las fotos de los árboles lejanos y las matas de hierba.
+  - `guiones/hacer_fotos.tscn` (se abre con Godot) hace las fotos de los árboles lejanos.
 
 ## Pruebas
 ```bash
@@ -45,6 +49,7 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy -- --media --prueba --ayudas=no
 # menú, mandos táctiles, vuelco, pausa, controles y récord
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_mandos.gd
+godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_derribos.gd
 ```
 
 ## Exportar
@@ -59,5 +64,5 @@ Deja en `salida/artefacto/` la página (`web/artefacto.html`) con todo comprimid
 las texturas de PC o de móvil) y los otros 17 coches llegan de fondo.
 
 ## Créditos
-Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos, arbustos y hierba: [Poly Haven](https://polyhaven.com), CC0.
+Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos y arbustos: [Poly Haven](https://polyhaven.com), CC0.
 Coches: esculpidos con las herramientas de Hacer coches. Árboles: Mundos-.

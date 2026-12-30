@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://0splcvw0yws6"
-path="res://.godot/imported/grass_medium_01.glb-a808caff44ca05afa47fcf353dbf2e42.scn"
+uid="uid://djkp0uvdeg3fu"
+path="res://.godot/imported/circuito.glb-da1dc8ef653d845ff8bc48f58dddda26.scn"
 
 [deps]
 
-source_file="res://recursos/naturaleza/grass_medium_01.glb"
-dest_files=["res://.godot/imported/grass_medium_01.glb-a808caff44ca05afa47fcf353dbf2e42.scn"]
+source_file="res://recursos/circuito/circuito.glb"
+dest_files=["res://.godot/imported/circuito.glb-da1dc8ef653d845ff8bc48f58dddda26.scn"]
 
 [params]
 

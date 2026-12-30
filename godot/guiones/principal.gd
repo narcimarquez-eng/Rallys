@@ -62,10 +62,11 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_entorno()
 	tramo = Tramo.new(); tramo.process_mode = PROCESS_MODE_PAUSABLE; add_child(tramo); tramo.cargar(alta)
-	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche)
+	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); tramo.hierba.coche = coche; tramo.circuito.coche = coche
 	efectos = Efectos.new(); efectos.process_mode = PROCESS_MODE_PAUSABLE; add_child(efectos); efectos.montar(coche, alta)
 	camara = CamaraRally.new(); camara.coche = coche; camara.tramo = tramo; camara.modo = _cfg.get_value("opciones", "camara", 0); add_child(camara); camara.make_current()
 	sonido = Sonido.new(); sonido.activo = _cfg.get_value("opciones", "sonido", true); sonido.process_mode = PROCESS_MODE_PAUSABLE; add_child(sonido); sonido.montar(coche)
+	tramo.circuito.golpeada.connect(func(f: float, chapa: bool): sonido.toca("chapa" if chapa else "golpe", linear_to_db(f) - 4.0))
 	tactil = Tactil.new(); tactil.visible = false; _capa.add_child(tactil); tactil.pulsado.connect(_accion)
 	marcador = Marcador.new(); marcador.juego = self; marcador.visible = false; _capa.add_child(marcador)
 	_btn_pausa = Button.new(); _btn_pausa.text = " II "; _btn_pausa.focus_mode = Control.FOCUS_NONE; _btn_pausa.position = Vector2(28, 116); _btn_pausa.visible = false; _btn_pausa.pressed.connect(pausar); _capa.add_child(_btn_pausa)
@@ -112,7 +113,7 @@ func _entorno() -> void:
 
 func _salir_a_pista(es_demo := false) -> void:
 	demo = es_demo; _quita_panel(); camara.escaparate = false; vuelta = 1; control = 0; idx = 0; t_vuelta = 0.0; t_total = 0.0; parciales = []; _enganchado = 0.0
-	coche.ayudas = ayudas; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); idx = tramo.cercano(coche.global_position); efectos.limpiar(); camara.saltar()
+	tramo.circuito.recoger(); coche.ayudas = ayudas; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); idx = tramo.cercano(coche.global_position); efectos.limpiar(); camara.saltar()
 	piloto._i = -1; marcador.visible = true; tactil.visible = (DisplayServer.is_touchscreen_available() and not demo and not _auto) or _arg.has("tactil"); _btn_pausa.visible = not demo
 	estado = CUENTA; _cuenta = 3.99; coche.suelto = true
 
@@ -154,7 +155,7 @@ func _pasa_control(cual: int) -> void:
 
 func _fin(es_rec: bool) -> void:
 	estado = FIN
-	if _arg.has("prueba"): print("PRUEBA " + cual + " total=%s recolocado=%d fuera_max=%.1f m" % [Marcador.tiempo(t_total), _recolocado, _max_fuera]); get_tree().quit(0 if _recolocado == 0 else 1); return
+	if _arg.has("prueba"): print("PRUEBA " + cual + " total=%s recolocado=%d fuera_max=%.1f m derribadas=%d" % [Marcador.tiempo(t_total), _recolocado, _max_fuera, tramo.circuito.derribadas]); get_tree().quit(0 if _recolocado == 0 else 1); return
 	await get_tree().create_timer(2.5).timeout
 	if estado != FIN: return
 	tactil.visible = false; _btn_pausa.visible = false
@@ -289,6 +290,14 @@ func _fotos() -> void: # con --fixed-fps 20 y --cuadros=20 conduce un segundo an
 		if _arg.has("frente"):
 			var t := coche.global_transform; otra.global_position = t * (Vector3(3.6, 1.3, 5.2) * coche.largo / 4.14); otra.look_at(t * Vector3(0, 0.7, 0.2)); otra.make_current(); marcador.visible = false
 			await _espera(1); await _guarda(dir, "%04d_frente" % m); camara.make_current()
+		if _arg.has("derribo"): # el coche se va recto contra lo que haya en la orilla
+			var q := tramo.circuito.piezas[0]; for x in tramo.circuito.piezas: if x.cuerpo.global_position.distance_to(coche.global_position) < q.cuerpo.global_position.distance_to(coche.global_position): q = x
+			var s := Transform3D(Basis(Vector3.UP, atan2(tramo.rumbo(k).x, tramo.rumbo(k).z)), q.sitio.origin); s.origin = s * Vector3(0.3, 0, -9.0); s.origin.y = tramo.altura(s.origin.x, s.origin.z); coche.colocar(s); coche.linear_velocity = s.basis.z * float(_arg.derribo if _arg.derribo else "18"); estado = 99; otra.global_position = s * Vector3(6.5, 1.7, 13); otra.look_at(s * Vector3(0, 0.8, 9.5)); otra.make_current(); marcador.visible = false
+			for f in 5: await _espera(5); await _guarda(dir, "%04d_derribo%d" % [m, f])
+			camara.make_current(); continue
+		if _arg.has("orilla"): # a ras de suelo, junto a la cuneta
+			var i := idx + 6; var q := tramo.salida(i, -signf(float(_arg.orilla if _arg.orilla else "1")) * (tramo.semianchos[posmod(i, tramo.n())] + 1.0)); otra.global_position = q * Vector3(0, 1.0, 0); otra.look_at(q * Vector3(signf(float(_arg.orilla if _arg.orilla else "1")) * -4.0, 0.3, 11)); otra.make_current(); marcador.visible = false
+			await _espera(2); await _guarda(dir, "%04d_orilla" % m); camara.make_current()
 	get_tree().quit()
 
 func _espera(n: int) -> void: for i in n: await get_tree().process_frame

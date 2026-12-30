@@ -2,25 +2,23 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhoq07tw0gfx5"
-path.s3tc="res://.godot/imported/grass_medium_01.webp-bdd7f0dd58dbe368421fff4fc33055ba.s3tc.ctex"
-path.etc2="res://.godot/imported/grass_medium_01.webp-bdd7f0dd58dbe368421fff4fc33055ba.etc2.ctex"
+uid="uid://dd6op8736y2v5"
+path="res://.godot/imported/atlas.webp-0421a8ffcd98e69da82a4d3fe37af229.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
-source_file="res://recursos/naturaleza/grass_medium_01.webp"
-dest_files=["res://.godot/imported/grass_medium_01.webp-bdd7f0dd58dbe368421fff4fc33055ba.s3tc.ctex", "res://.godot/imported/grass_medium_01.webp-bdd7f0dd58dbe368421fff4fc33055ba.etc2.ctex"]
+source_file="res://recursos/circuito/atlas.webp"
+dest_files=["res://.godot/imported/atlas.webp-0421a8ffcd98e69da82a4d3fe37af229.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

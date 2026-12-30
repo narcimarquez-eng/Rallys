@@ -15,7 +15,7 @@ for(const a of ['pinsapo','pino_pinonero','liquidambar']) for(const lod of ['med
   await guarda(d,`${OUT}/arboles/${a}.glb`,JSON.stringify(getBounds(r.listScenes()[0])));
 }
 // --- Poly Haven
-for(const [a,ratio,err,tam] of [['rock_moss_set_01',.12,.05,1024],['namaqualand_boulder_02',.03,.05,1024],['fern_02',1,0,1024],['shrub_03',1,0,1024],['grass_medium_01',1,0,1024]]){
+for(const [a,ratio,err,tam] of [['rock_moss_set_01',.12,.05,1024],['namaqualand_boulder_02',.03,.05,1024],['fern_02',1,0,1024],['shrub_03',1,0,1024]]){
   const p=`${S}/ph/${a}/${a}_1k.gltf`; if(!fs.existsSync(p)) continue;
   const d=await io.read(p); await d.transform(dequantize(),flatten(),weld(),...(ratio<1?[simplify({simplifier:MeshoptSimplifier,ratio,error:err})]:[]),prune({keepAttributes:true}),d=>{if(/fern|shrub|grass/.test(a)) for(const m of d.getRoot().listMaterials()) m.setBaseColorTexture(null).setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setAlphaMode('OPAQUE');} /* su color va aparte, con transparencia: texturas.py */,prune({keepAttributes:true}),textureCompress({encoder:sharp,targetFormat:'webp',resize:[tam,tam],quality:88}));
   await guarda(d,`${OUT}/naturaleza/${a}.glb`,d.getRoot().listNodes().filter(n=>n.getMesh()).map(n=>n.getName()+':'+n.getMesh().listPrimitives().reduce((s,p)=>s+p.getIndices().getCount()/3,0)).join(' '));

@@ -33,7 +33,7 @@ for tam in (1024, 2048):
 # plantas: color + transparencia en una imagen (Poly Haven los da por separado)
 import numpy as np
 from PIL import ImageFilter
-for a, claves in (('grass_medium_01', ('Diffuse', 'dry_diff')), ('fern_02', ('Diffuse',)), ('shrub_03', ('Diffuse',))):
+for a, claves in (('fern_02', ('Diffuse',)), ('shrub_03', ('Diffuse',))):
     f = ficha(a); al = np.asarray(Image.open(baja(f['Alpha']['1k']['png']['url'], f'{tmp}/{a}_alfa.png'))).astype(float); al = (al / al.max()).clip(0, 1)
     for k in claves:
         c = np.asarray(Image.open(baja(f[k]['1k']['jpg']['url'], f'{tmp}/{a}_{k}.jpg')).convert('RGB')).astype(float); c = c * (al[..., None] > .5)
