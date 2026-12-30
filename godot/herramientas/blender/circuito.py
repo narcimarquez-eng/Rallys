@@ -162,7 +162,7 @@ def bala():
 
 if __name__ == '__main__':
     sal = os.path.abspath(sys.argv[1]); cb.reset(); atlas(sal + '/atlas.webp')
-    # el del otro tramo solo cambia el rótulo del arco: atlas(sal + '/atlas_canon.webp', 'CAÑÓN ROJO', '6,3'), atlas(sal + '/atlas_moguer.webp', 'MOGUER', '4,3')
+    # el del otro tramo solo cambia el rótulo del arco: atlas(sal + '/atlas_canon.webp', 'CAÑÓN ROJO', '6,3'), atlas(sal + '/atlas_moguer.webp', 'MOGUER', '5,0')
     img = bpy.data.images.load(sal + '/atlas.webp')
     for n, me, ru in (('impreso', 0, .55), ('metal', .85, .42), ('tela', 0, .8)):
         m = cb.MATS[n] = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Metallic'].default_value = me; b.inputs['Roughness'].default_value = ru
