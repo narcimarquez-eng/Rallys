@@ -43,6 +43,7 @@ var _ambiente: Environment
 var _sol: DirectionalLight3D
 var tiempo: Tiempo
 var que_tiempo := "despejado"
+var cual_tramo := "pinsapar"
 var _max_fuera := 0.0
 var _recolocado := 0
 
@@ -57,16 +58,18 @@ func _ready() -> void:
 	if _arg.has("media"): alta = false
 	que_tiempo = _arg.get("tiempo", _cfg.get_value("opciones", "tiempo", "despejado"))
 	if not Tiempo.TIEMPOS.has(que_tiempo): que_tiempo = "despejado"
+	cual_tramo = _arg.get("tramo", _cfg.get_value("opciones", "tramo", "pinsapar"))
+	if cual_tramo not in _tramos(): cual_tramo = "pinsapar"
 	cual = _arg.get("coche", _cfg.get_value("opciones", "coche", "rally_wrc"))
 	if cual not in _disponibles(): cual = "rally_wrc"
 	_lee_record()
 	_acciones()
 	_capa = CanvasLayer.new(); add_child(_capa)
-	var carga := Label.new(); carga.text = "Cargando el Puerto del Pinsapar…"; carga.set_anchors_preset(Control.PRESET_FULL_RECT); carga.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; carga.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; carga.add_theme_font_size_override("font_size", 28); _capa.add_child(carga)
+	var carga := Label.new(); carga.text = "Cargando %s…" % Tramo.PISTAS[cual_tramo].nombre; carga.set_anchors_preset(Control.PRESET_FULL_RECT); carga.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; carga.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; carga.add_theme_font_size_override("font_size", 28); _capa.add_child(carga)
 	await get_tree().process_frame; await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()
 	_entorno()
-	tramo = Tramo.new(); tramo.process_mode = PROCESS_MODE_PAUSABLE; add_child(tramo); tramo.cargar(alta)
+	tramo = Tramo.new(); tramo.process_mode = PROCESS_MODE_PAUSABLE; add_child(tramo); tramo.cargar(alta, cual_tramo)
 	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); tramo.hierba.coche = coche; tramo.circuito.coche = coche; tramo.vida.coche = coche
 	tiempo.al_tramo(tramo, coche);
 	efectos = Efectos.new(); efectos.process_mode = PROCESS_MODE_PAUSABLE; add_child(efectos); efectos.montar(coche, alta); efectos.mojado = tiempo.mojado
@@ -89,6 +92,7 @@ func _acciones() -> void:
 	var ej := {"gas": [JOY_AXIS_TRIGGER_RIGHT, 1], "freno": [JOY_AXIS_TRIGGER_LEFT, 1], "izq": [JOY_AXIS_LEFT_X, -1], "der": [JOY_AXIS_LEFT_X, 1]}
 	var bo := {"mano": [JOY_BUTTON_A, JOY_BUTTON_B], "camara": [JOY_BUTTON_Y], "volver": [JOY_BUTTON_X], "pausa": [JOY_BUTTON_START], "izq": [JOY_BUTTON_DPAD_LEFT], "der": [JOY_BUTTON_DPAD_RIGHT]}
 	for a in t:
+		if InputMap.has_action(a): continue # al recargar la escena ya están
 		InputMap.add_action(a, 0.08)
 		for k in t[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
 		if ej.has(a): var e := InputEventJoypadMotion.new(); e.axis = ej[a][0]; e.axis_value = ej[a][1]; e.device = -1; InputMap.action_add_event(a, e)
@@ -207,8 +211,13 @@ func menu() -> void:
 	coche.gas = 0.0; coche.freno = 0.0; coche.volante = 0.0; coche.suelto = true; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); camara.saltar()
 	camara.escaparate = true
 	var c := _abre_panel("RALLYS", true)
-	_texto(c, "Puerto del Pinsapar · %.1f km · tierra y grava" % (tramo.largo / 1000.0), 19)
+	_texto(c, "%s · %.1f km · %s" % [tramo.pista.nombre, tramo.largo / 1000.0, tramo.pista.firme], 19)
 	_boton(c, "¡A correr!", _salir_a_pista.bind(false)).grab_focus()
+	var tr := _boton(c, "Tramo: " + tramo.pista.nombre, Callable())
+	tr.pressed.connect(func():
+		var ks := _tramos()
+		if ks.size() < 2: tr.text = "El otro tramo se está descargando…"; return
+		_cfg.set_value("opciones", "tramo", ks[(ks.find(cual_tramo) + 1) % ks.size()]); _cfg.save(GUARDADO); get_tree().reload_current_scene())
 	var fila := HBoxContainer.new(); fila.add_theme_constant_override("separation", 10); c.add_child(fila)
 	var v := _boton(fila, "", Callable()); v.text = "Vueltas: %d" % vueltas
 	v.pressed.connect(func(): vueltas = {1: 3, 3: 5, 5: 1}.get(vueltas, 1); v.text = "Vueltas: %d" % vueltas; _cfg.set_value("opciones", "vueltas", vueltas); _cfg.save(GUARDADO))
@@ -251,14 +260,20 @@ func _disponibles() -> Array:
 	if OS.has_feature("web") and not _coches_web and FileAccess.file_exists("/coches.listo"): _coches_web = ProjectSettings.load_resource_pack("/coches.pck")
 	return Coche.fichas().keys().filter(func(k): return ResourceLoader.exists(Coche.CARPETA + k + "/carroceria.glb"))
 
+# Igual con los tramos: en la web el segundo llega después
+func _tramos() -> Array:
+	if OS.has_feature("web") and not ResourceLoader.exists("res://recursos/circuito/atlas_canon.webp") and FileAccess.file_exists("/canon.listo"):
+		for f in ["/canon.pck", "/canon_texturas.pck"]: ProjectSettings.load_resource_pack(f)
+	return Tramo.PISTAS.keys().filter(func(k): return ResourceLoader.exists("res://recursos/circuito/%s.webp" % Tramo.PISTAS[k].atlas))
+
 func cambiar_coche(paso: int) -> void:
 	var ids := _disponibles()
 	if ids.size() < 2: return
 	cual = ids[posmod(ids.find(cual) + paso, ids.size())]; coche.montar(cual); coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso())))
 	_lee_record(); _cfg.set_value("opciones", "coche", cual); _cfg.save(GUARDADO)
 
-# Un récord por coche, y aparte los de lluvia, que resbala (el del WRC conserva el sitio que tenía cuando era el único)
-func _seccion() -> String: return ("pinsapar" if cual == "rally_wrc" else "pinsapar_" + cual) + ("_lluvia" if que_tiempo == "lluvia" else "")
+# Un récord por tramo y coche, y aparte los de lluvia, que resbala (el del WRC conserva el sitio que tenía cuando era el único)
+func _seccion() -> String: return (cual_tramo if cual == "rally_wrc" else cual_tramo + "_" + cual) + ("_lluvia" if que_tiempo == "lluvia" else "")
 func _lee_record() -> void: record = _cfg.get_value(_seccion(), "vuelta", 0.0); parciales_rec = _cfg.get_value(_seccion(), "parciales", [])
 
 func _fondo(margen: int) -> StyleBoxFlat:

@@ -19,9 +19,9 @@ def cuadros(x, y, w, h, n, f):
     for i in range(n):
         for j in range(f): D.rectangle([x + i * w / n, y + j * h / f, x + (i + 1) * w / n - 1, y + (j + 1) * h / f - 1], fill=BL if (i + j) % 2 else NE)
 
-def atlas(ruta):
+def atlas(ruta, nombre='PUERTO DEL PINSAPAR', km='5,3'):
     x, y, w, h = zona('pancarta', 0, 0, 2048, 200); D.rectangle([x, y, x + w, y + h], fill=RO); D.polygon([(0, 0), (330, 0), (230, 200), (0, 200)], fill=NE); D.polygon([(350, 0), (374, 0), (274, 200), (250, 200)], fill=AM)
-    D.polygon([(2048, 0), (1718, 0), (1818, 200), (2048, 200)], fill=NE); D.polygon([(1698, 0), (1674, 0), (1774, 200), (1798, 200)], fill=AM); texto(1024, 84, 92, 'PUERTO DEL PINSAPAR', BL, 0, 1180); texto(1024, 163, 30, 'TRAMO CRONOMETRADO  ·  5,3 KM', AM); texto(134, 100, 52, 'RALLYS', BL, 0, 196); texto(1914, 100, 52, 'RALLYS', BL, 0, 196)
+    D.polygon([(2048, 0), (1718, 0), (1818, 200), (2048, 200)], fill=NE); D.polygon([(1698, 0), (1674, 0), (1774, 200), (1798, 200)], fill=AM); texto(1024, 84, 92, nombre, BL, 0, 1180); texto(1024, 163, 30, f'TRAMO CRONOMETRADO  ·  {km} KM', AM); texto(134, 100, 52, 'RALLYS', BL, 0, 196); texto(1914, 100, 52, 'RALLYS', BL, 0, 196)
     cuadros(*zona('ajedrez', 0, 204, 2048, 72), 56, 2)
     x, y, w, h = zona('flechas', 0, 284, 512, 256); D.rectangle([x, y, x + w, y + h], fill=(236, 234, 228))
     for k in range(-1, 4): a = x + 40 + k * 150; D.polygon([(a + 75, y), (a + 150, y), (a + 75, y + 128), (a + 150, y + 256), (a + 75, y + 256), (a, y + 128)], fill=RO)
@@ -162,6 +162,7 @@ def bala():
 
 if __name__ == '__main__':
     sal = os.path.abspath(sys.argv[1]); cb.reset(); atlas(sal + '/atlas.webp')
+    # el del otro tramo solo cambia el rótulo del arco: atlas(sal + '/atlas_canon.webp', 'CAÑÓN ROJO', '6,3')
     img = bpy.data.images.load(sal + '/atlas.webp')
     for n, me, ru in (('impreso', 0, .55), ('metal', .85, .42), ('tela', 0, .8)):
         m = cb.MATS[n] = bpy.data.materials.new(n); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Metallic'].default_value = me; b.inputs['Roughness'].default_value = ru

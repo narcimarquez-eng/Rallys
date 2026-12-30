@@ -29,7 +29,7 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
 <body>
 <canvas id="canvas" tabindex="0" aria-label="Rallys, juego de carreras"></canvas>
 <div id="carga"><div id="pie">
-  <div><h1>Rallys</h1><p>Puerto del Pinsapar: 5,3 km de tierra y grava contra el crono.</p><p id="gira">Gira el móvil: se juega en horizontal.</p></div>
+  <div><h1>Rallys</h1><p>Dos tramos contra el crono: el Puerto del Pinsapar y el Cañón Rojo.</p><p id="gira">Gira el móvil: se juega en horizontal.</p></div>
   <div id="mando"><button id="jugar">Jugar</button><div id="barra" hidden><i></i></div><p id="texto" role="status"></p></div>
 </div></div>
 <script src="index.js"></script>
@@ -66,11 +66,15 @@ button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
     await Promise.all([motor.init('index'), motor.preloadFile(texturas, '/texturas.pck')]);
     await motor.startGame({ onProgress() {} });
     $('carga').classList.add('fuera'); $('canvas').focus();
-    // Los otros 17 coches llegan mientras se juega; el menú avisa cuando están
-    for (let i = 0; i < 3; i++) try {
-      const d = await (await window.fetch('coches.pck')).arrayBuffer();
-      motor.copyToFS('/coches.pck', d); motor.copyToFS('/coches.listo', new Uint8Array([1]).buffer); break;
-    } catch (e) { console.error('coches:', e); await new Promise((r) => setTimeout(r, 4000)); }
+    // Los otros 17 coches y el segundo tramo llegan mientras se juega; el menú avisa cuando están
+    const traer = async (listo, ...archivos) => {
+      for (let i = 0; i < 3; i++) try {
+        for (const [de, a] of archivos) motor.copyToFS(a, await (await window.fetch(de)).arrayBuffer());
+        motor.copyToFS(listo, new Uint8Array([1]).buffer); return;
+      } catch (e) { console.error(listo, e); await new Promise((r) => setTimeout(r, 4000)); }
+    };
+    await traer('/coches.listo', ['coches.pck', '/coches.pck']);
+    await traer('/canon.listo', ['canon.pck', '/canon.pck'], [texturas.replace('texturas', 'canon'), '/canon_texturas.pck']);
   };
   // Empieza con un toque: así el navegador deja sonar el audio
   $('jugar').onclick = () => {

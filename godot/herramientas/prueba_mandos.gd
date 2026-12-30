@@ -28,7 +28,8 @@ func _corre() -> void:
 	j.coche.colocar(j.tramo.salida(j.tramo.n() - 12)); j.idx = j.tramo.n() - 12; j.coche.linear_velocity = j.tramo.rumbo(0) * 14.0; await cuadros(150); ver("cruzar la meta sin los controles no da la vuelta", j.vuelta == 1 and j.estado == j.CARRERA)
 	for k in [1, 2, 3, 0]:
 		var i: int = posmod(j.tramo.indice(j.tramo.largo * k / 4.0) - 8, j.tramo.n()); j.coche.colocar(j.tramo.salida(i)); j.idx = i; j.coche.linear_velocity = j.tramo.rumbo(i) * 15.0; await cuadros(110)
-	ver("con los tres controles y la meta, termina", j.estado == j.FIN); var c := ConfigFile.new(); c.load("user://rallys.cfg"); ver("récord guardado (%s)" % c.get_value("pinsapar", "vuelta", 0.0), c.get_value("pinsapar", "vuelta", 0.0) > 0.0 and c.get_value("pinsapar", "parciales", []).size() == 4)
+	ver("con los tres controles y la meta, termina", j.estado == j.FIN); var c := ConfigFile.new(); c.load("user://rallys.cfg"); ver("récord guardado (%s)" % c.get_value(j._seccion(), "vuelta", 0.0), c.get_value(j._seccion(), "vuelta", 0.0) > 0.0 and c.get_value(j._seccion(), "parciales", []).size() == 4)
+	ver("hay dos tramos para elegir", j._tramos().size() == 2)
 	for m in 3: j._accion("camara"); await cuadros(5)
 	j.menu(); await cuadros(5)
 	var rec: float = j.record; var ids := Coche.fichas().keys(); var mal := []

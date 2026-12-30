@@ -19,7 +19,7 @@ var _ver := 300.0
 
 func montar(t: Tramo, alta: bool) -> void:
 	tramo = t; _ver = 420.0 if alta else 240.0
-	var tex: Texture2D = load("res://recursos/circuito/atlas.webp")
+	var tex: Texture2D = load("res://recursos/circuito/%s.webp" % t.pista.atlas)
 	var impreso := StandardMaterial3D.new(); impreso.albedo_texture = tex; impreso.vertex_color_use_as_albedo = true; impreso.roughness = 0.55; impreso.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var metal: StandardMaterial3D = impreso.duplicate(); metal.metallic = 0.75; metal.roughness = 0.42
 	var tela := ShaderMaterial.new(); tela.shader = load("res://sombreadores/tela.gdshader"); tela.set_shader_parameter("color_tex", tex)

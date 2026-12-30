@@ -1,7 +1,7 @@
 """Parte la exportación web de Godot en paquetes comprimidos y monta la página para publicarla como artefacto.
   godot --headless --path . --export-release Web salida/web/index.html
   python3 herramientas/empaquetar_web.py            → salida/artefacto/
-juego.pck: todo menos lo demás · texturas_s3tc/etc2.pck: las de PC o las de móvil · coches.pck: todos menos el WRC"""
+juego.pck: todo menos lo demás · texturas_s3tc/etc2.pck: las de PC o las de móvil · coches.pck: todos menos el WRC · canon*.pck: el segundo tramo"""
 import gzip, json, os, re, shutil, struct, subprocess, sys, tempfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); WEB = RAIZ + '/salida/web/'; SAL = RAIZ + '/salida/artefacto/'
 f = open(WEB + 'index.pck', 'rb'); assert f.read(4) == b'GDPC'; ver = struct.unpack('<4I', f.read(16)); f.read(4); base, dir_ = struct.unpack('<2Q', f.read(16)); assert ver[0] >= 3
@@ -19,9 +19,17 @@ for x in lista:
 de_wrc = set()
 for x in lista:
     if x[0].startswith('recursos/coches/rally_wrc/') and x[0].endswith('.import'): de_wrc |= set(re.findall(r'res://(\.godot/imported/[^"]+)', leer(x).decode()))
+DEL_CANON = re.compile(r'recursos/(tramos/canon/|terreno/canon_|circuito/atlas_canon|arboles/(dead_)?quiver_|naturaleza/namaqualand_boulder_0[35])')
+de_canon = set()
+for x in lista:
+    if DEL_CANON.match(x[0]):
+        de_canon.add(x[0])
+        if x[0].endswith('.import'): de_canon |= set(re.findall(r'res://(\.godot/imported/[^"]+)', leer(x).decode()))
 def paquete(r):
     if r in de_coches - de_wrc: return 'coches'
-    m = re.search(r'\.(s3tc|etc2)\.ctex(array)?$', r); return 'texturas_' + m[1] if m else 'juego'
+    m = re.search(r'\.(s3tc|etc2)\.ctex(array)?$', r)
+    if r in de_canon: return 'canon_' + m[1] if m else 'canon'
+    return 'texturas_' + m[1] if m else 'juego'
 shutil.rmtree(SAL, ignore_errors=True); os.makedirs(SAL); tmp = tempfile.mkdtemp(); planes = {}
 for i, x in enumerate(lista):
     p = f'{tmp}/{i}'; open(p, 'wb').write(leer(x)); planes.setdefault(paquete(x[0]), []).append(['res://' + x[0], p])

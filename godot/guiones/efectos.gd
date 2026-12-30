@@ -65,7 +65,7 @@ func _physics_process(_dt: float) -> void:
 		var p := _polvo[i]; p.emitting = fuerza > 0.07
 		if p.emitting:
 			p.global_transform = Transform3D(coche.global_transform.basis.orthonormalized(), r.punto + Vector3(0, 0.28, 0)); p.amount_ratio = clampf(fuerza * 1.3 * (1.0 - mojado * 0.55), 0.12, 1.0)
-			(p.process_material as ParticleProcessMaterial).color = (Tramo.SUELOS[r.tipo].polvo as Color).lightened(0.3).lerp(Color(0.62, 0.62, 0.60, 0.55), mojado)
+			(p.process_material as ParticleProcessMaterial).color = coche.tramo.polvo(r.tipo).lightened(0.3).lerp(Color(0.62, 0.62, 0.60, 0.55), mojado)
 		var q := _piedras[i]; q.emitting = r.suelo and (d > 0.3 or (v > 17.0 and not r.del))
 		if q.emitting: q.global_transform = p.global_transform if p.emitting else q.global_transform; q.amount_ratio = clampf(d + v / 60.0, 0.1, 1.0)
 		_rodada(i, r, v, d)

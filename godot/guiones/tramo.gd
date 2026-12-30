@@ -8,8 +8,15 @@ const SUELOS := {
 	"cuneta": {"nombre": "Cuneta", "agarre": 0.58, "rodadura": 0.06, "bache": 0.03, "polvo": Color(0.5, 0.4, 0.28), "sonido": 0.7},
 	"hierba": {"nombre": "Hierba", "agarre": 0.55, "rodadura": 0.075, "bache": 0.03, "polvo": Color(0.45, 0.43, 0.28), "sonido": 0.45},
 }
+## Lo que distingue a cada tramo. árboles: [modelo, tinte de las hojas]; hierba: cuánta, 0…1; fauna: qué rebaños
+const PISTAS := {
+	"pinsapar": {"nombre": "Puerto del Pinsapar", "firme": "tierra y grava", "suelo": "suelo", "atlas": "atlas", "arboles": [["pinsapo", Color(0.92, 0.98, 0.72)], ["pino_pinonero", Color(1.0, 1.0, 0.88)], ["liquidambar", Color(0.95, 0.72, 0.5)]], "foto": 20.0, "matas": ["fern_02", "shrub_03"], "tinte_matas": Color(1.5, 1.6, 1.2),
+		"rocas": ["rock_moss_set_01", "namaqualand_boulder_02"], "tinte_rocas": Color(2.1, 2.0, 1.9), "hierba": 1.0, "flores": 1.0, "fauna": ["alpine-ibex", "merino", "red-hind", "goat", "wild-boar", "limousin", "fallow-doe", "mouflon"]},
+	"canon": {"nombre": "Cañón Rojo", "firme": "arena y piedra", "suelo": "canon", "atlas": "atlas_canon", "arboles": [["quiver_tree_01", Color.WHITE], ["quiver_tree_02", Color.WHITE], ["dead_quiver_trunk", Color.WHITE]], "foto": 9.0, "matas": ["shrub_03"], "tinte_matas": Color(1.7, 1.45, 0.95),
+		"rocas": ["namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_05"], "tinte_rocas": Color(2.0, 1.36, 1.0), "hierba": 0.13, "flores": 0.25, "fauna": ["goat", "mouflon", "alpine-ibex"],
+		"polvo": {"tierra": Color(0.72, 0.42, 0.26), "grava": Color(0.74, 0.56, 0.38), "cuneta": Color(0.62, 0.34, 0.2), "hierba": Color(0.66, 0.42, 0.26)}},
+}
 const TROZO := 64 # celdas por trozo de terreno
-const TINTES := [Color(0.92, 0.98, 0.72), Color(1.0, 1.0, 0.88), Color(0.95, 0.72, 0.5)] # pinsapo, pino, liquidámbar
 const PASOS := [1, 2, 4, 8]
 
 var lado := 0.0
@@ -29,6 +36,8 @@ var agarre := 1.0 # lo que quita la lluvia
 
 var _alturas := PackedFloat32Array()
 var _mapa := PackedByteArray()
+var cual := "pinsapar"
+var pista: Dictionary = PISTAS.pinsapar
 var _dir := "res://recursos/tramos/pinsapar/"
 var _trozos: Array[MeshInstance3D] = []
 var _niveles: Array[int] = []
@@ -36,8 +45,8 @@ var _mallas: Array[Mesh] = []
 var _mat_suelo: ShaderMaterial
 var _reloj := 0.0
 
-func cargar(calidad_alta: bool) -> void:
-	alta = calidad_alta
+func cargar(calidad_alta: bool, cual_ := "pinsapar") -> void:
+	alta = calidad_alta; cual = cual_; pista = PISTAS[cual]; _dir = "res://recursos/tramos/%s/" % cual
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(_dir + "tramo.json"))
 	lado = d.lado; celdas = int(d.celdas); celda = lado / celdas; largo = d.largo
 	for p in d.puntos:
@@ -75,6 +84,7 @@ func suelo(x: float, z: float) -> String:
 	if borde > 0.3: return "cuneta"
 	return "grava" if _mapa[k + 2] > 127 else "tierra"
 
+func polvo(tipo: String) -> Color: return pista.get("polvo", {}).get(tipo, SUELOS[tipo].polvo)
 func n() -> int: return puntos.size()
 func indice(s: float) -> int: return posmod(int(s / largo * n()), n())
 func paso() -> float: return largo / n()
@@ -122,10 +132,10 @@ func _material_suelo(alt: PackedByteArray, nor: PackedByteArray, n1: int, tam: f
 	m.set_shader_parameter("alturas", ImageTexture.create_from_image(Image.create_from_data(n1, n1, false, Image.FORMAT_RF, alt)))
 	var inor := Image.create_from_data(n1, n1, false, Image.FORMAT_RGBA8, nor); inor.generate_mipmaps()
 	m.set_shader_parameter("normales", ImageTexture.create_from_image(inor))
-	var t := "2048" if alta and ResourceLoader.exists("res://recursos/terreno/suelo_color_2048.webp") else "1024"
-	m.set_shader_parameter("suelo_color", load("res://recursos/terreno/suelo_color_%s.webp" % t))
-	m.set_shader_parameter("suelo_normal", load("res://recursos/terreno/suelo_normal_%s.webp" % t))
-	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta)
+	var t := "2048" if alta and ResourceLoader.exists("res://recursos/terreno/%s_color_2048.webp" % pista.suelo) else "1024"
+	m.set_shader_parameter("suelo_color", load("res://recursos/terreno/%s_color_%s.webp" % [pista.suelo, t]))
+	m.set_shader_parameter("suelo_normal", load("res://recursos/terreno/%s_normal_%s.webp" % [pista.suelo, t]))
+	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta); m.set_shader_parameter("desierto", cual == "canon")
 	return m
 
 func _terreno(crudo: PackedByteArray, n1: int) -> void:
@@ -229,17 +239,17 @@ func _multi(malla: Mesh, base: Transform3D, ts: Array, desde: float, hasta: floa
 func _vegetacion() -> void:
 	var cambio := 130.0 if alta else 62.0
 	# árboles: modelo cerca, foto que mira a la cámara lejos
-	var nombres := ["pinsapo", "pino_pinonero", "liquidambar"]; var modelos := []; var fotos := []
-	for nom in nombres:
+	var tintes: Array = pista.arboles.map(func(a): return a[1]); var modelos := []; var fotos := []
+	for nom in pista.arboles.map(func(a): return a[0]):
 		var ms := _mallas_de("res://recursos/arboles/%s.glb" % nom)
 		for m in ms:
 			for s in m[0].get_surface_count():
 				var mat := m[0].surface_get_material(s) as BaseMaterial3D
-				if mat and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: m[0].surface_set_material(s, follaje(mat.albedo_texture, 0.008, 0.45, 0.0, TINTES[modelos.size()], 0.4, true))
+				if mat and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: m[0].surface_set_material(s, follaje(mat.albedo_texture, 0.008, 0.45, 0.0, tintes[modelos.size()], 0.4, true))
 		modelos.append(ms)
 		var q := QuadMesh.new(); var foto: Texture2D = load("res://recursos/arboles/%s_foto.png" % nom)
-		var alto := 20.0; q.size = Vector2(alto * foto.get_width() / foto.get_height(), alto); q.center_offset = Vector3(0, alto / 2 - 0.4, 0)
-		var im := ShaderMaterial.new(); im.shader = load("res://sombreadores/impostor.gdshader"); im.set_shader_parameter("foto", foto); im.set_shader_parameter("desde", cambio); im.set_shader_parameter("tinte", TINTES[fotos.size()]); q.material = im
+		var alto: float = pista.foto; q.size = Vector2(alto * foto.get_width() / foto.get_height(), alto); q.center_offset = Vector3(0, alto * 0.48, 0)
+		var im := ShaderMaterial.new(); im.shader = load("res://sombreadores/impostor.gdshader"); im.set_shader_parameter("foto", foto); im.set_shader_parameter("desde", cambio); im.set_shader_parameter("tinte", tintes[fotos.size()]); q.material = im
 		fotos.append(q)
 	var arboles := _lee_tabla("arboles")
 	_siembra(arboles, 32.0, func(tipo: int, ts: Array):
@@ -252,21 +262,22 @@ func _vegetacion() -> void:
 		var p := Vector3(arboles[k], arboles[k + 1] + 2.3, arboles[k + 2])
 		if _cerca(p.x, p.z): var c := CollisionShape3D.new(); c.shape = cil; c.position = p; b.add_child(c)
 	# matas: 4 helechos y 4 arbustos
-	var mat_h: Array = _mallas_de("res://recursos/naturaleza/fern_02.glb") + _mallas_de("res://recursos/naturaleza/shrub_03.glb")
+	var mat_h := []
 	var lej_m := 95.0 if alta else 48.0
-	for i in mat_h.size():
-		var a: Texture2D = load("res://recursos/naturaleza/%s.webp" % ("fern_02" if i < 4 else "shrub_03"))
-		mat_h[i].append(follaje(a, 0.05, 0.6, 0.0, Color(1.5, 1.6, 1.2)))
+	for q in pista.matas:
+		var hojas := follaje(load("res://recursos/naturaleza/%s.webp" % q), 0.05, 0.6, 0.0, pista.tinte_matas)
+		for m in _mallas_de("res://recursos/naturaleza/%s.glb" % q): m.append(hojas); mat_h.append(m)
 	_siembra(_lee_tabla("matas"), 32.0, func(tipo: int, ts: Array):
-		_multi(mat_h[tipo][0], _al_origen(mat_h[tipo]), ts, 0.0, lej_m, alta, mat_h[tipo][3]))
+		tipo %= mat_h.size(); _multi(mat_h[tipo][0], _al_origen(mat_h[tipo]), ts, 0.0, lej_m, alta, mat_h[tipo][3]))
 	# rocas
-	var ro: Array = _mallas_de("res://recursos/naturaleza/rock_moss_set_01.glb") + _mallas_de("res://recursos/naturaleza/namaqualand_boulder_02.glb")
-	for r in ro: (r[0].surface_get_material(0) as BaseMaterial3D).albedo_color = Color(2.1, 2.0, 1.9) # sus fotos son muy oscuras
+	var ro := []
+	for q in pista.rocas: ro += _mallas_de("res://recursos/naturaleza/%s.glb" % q)
+	for r in ro: (r[0].surface_get_material(0) as BaseMaterial3D).albedo_color = pista.tinte_rocas # sus fotos son muy oscuras
 	var rocas := _lee_tabla("rocas")
-	_siembra(rocas, 64.0, func(tipo: int, ts: Array): _multi(ro[tipo][0], _al_origen(ro[tipo]), ts, 0.0, 260.0 if alta else 150.0, true))
+	_siembra(rocas, 64.0, func(tipo: int, ts: Array): tipo %= ro.size(); _multi(ro[tipo][0], _al_origen(ro[tipo]), ts, 0.0, 260.0 if alta else 150.0, true))
 	var piedra := StaticBody3D.new(); piedra.collision_layer = 2; add_child(piedra); var formas := {}
 	for k in range(0, rocas.size(), 6):
-		var t := int(rocas[k + 5]); var e := rocas[k + 4]
+		var t := int(rocas[k + 5]) % ro.size(); var e := rocas[k + 4]
 		if not _cerca(rocas[k], rocas[k + 2]): continue
 		var bb: AABB = ro[t][0].get_aabb()
 		if bb.size.y * e < 0.35: continue # las piedras pequeñas no paran el coche

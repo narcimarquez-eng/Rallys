@@ -20,3 +20,9 @@ for(const [a,ratio,err,tam] of [['rock_moss_set_01',.12,.05,1024],['namaqualand_
   const d=await io.read(p); await d.transform(dequantize(),flatten(),weld(),...(ratio<1?[simplify({simplifier:MeshoptSimplifier,ratio,error:err})]:[]),prune({keepAttributes:true}),d=>{if(/fern|shrub|grass/.test(a)) for(const m of d.getRoot().listMaterials()) m.setBaseColorTexture(null).setNormalTexture(null).setMetallicRoughnessTexture(null).setOcclusionTexture(null).setAlphaMode('OPAQUE');} /* su color va aparte, con transparencia: texturas.py */,prune({keepAttributes:true}),textureCompress({encoder:sharp,targetFormat:'webp',resize:[tam,tam],quality:88}));
   await guarda(d,`${OUT}/naturaleza/${a}.glb`,d.getRoot().listNodes().filter(n=>n.getMesh()).map(n=>n.getName()+':'+n.getMesh().listPrimitives().reduce((s,p)=>s+p.getIndices().getCount()/3,0)).join(' '));
 }
+// --- Cañón Rojo: árboles carcaj (hojas macizas, sin transparencia) y peñascos
+for(const [a,tris_,k,err,carpeta] of [['quiver_tree_01',5200,2.7,.03,'arboles'],['quiver_tree_02',3000,2.9,.03,'arboles'],['dead_quiver_trunk',500,2.4,.05,'arboles'],['namaqualand_boulder_03',900,1,.05,'naturaleza'],['namaqualand_boulder_05',700,1.6,.05,'naturaleza']]){
+  const p=`${S}/ph/${a}/${a}.gltf`; if(!fs.existsSync(p)) continue; const d=await io.read(p);
+  await d.transform(dequantize(),flatten(),weld(),simplify({simplifier:MeshoptSimplifier,ratio:tris_/tris(d),error:err}),prune(),d=>{for(const m of d.getRoot().listMaterials())m.setAlphaMode('OPAQUE');for(const n of d.getRoot().listNodes())if(n.getMesh())n.setScale(n.getScale().map(x=>x*k)).setTranslation(n.getTranslation().map(x=>x*k))},textureCompress({encoder:sharp,targetFormat:'webp',resize:[512,512],quality:88}));
+  await guarda(d,`${OUT}/${carpeta}/${a}.glb`,JSON.stringify(getBounds(d.getRoot().listScenes()[0])));
+}

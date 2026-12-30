@@ -11,6 +11,7 @@ uniform float celdas = 1024.0;
 uniform float alcance = 40.0;
 uniform bool mata = false;   // matas altas ya colocadas: no miran el mapa
 uniform float luz = 1.0;
+uniform float cuanta = 1.0; // en el desierto, poca y seca
 uniform vec4 coche = vec4(0.0, -999.0, 0.0, 2.2); // x y z, media longitud
 uniform vec2 coche_z = vec2(0.0, 1.0);
 varying vec3 color;
@@ -44,6 +45,7 @@ void vertex() {
 	if (!mata) {
 		float borde = abs(m.r * 255.0 - 127.5) / 10.0 - m.g * 12.75 + (chico - 0.5) * 1.6;
 		float hay = smoothstep(0.1, 2.6, borde) * (1.0 - m.a * 0.35) * mix(0.62, 1.2, smoothstep(0.2, 0.7, chico * 0.55 + medio * 0.45));
+		hay *= cuanta < 0.5 ? cuanta * 4.0 * smoothstep(0.5, 0.8, medio) : 1.0;
 		hay *= 1.0 - smoothstep(0.5, 0.85, nm.a * 2.0 + (medio - 0.5) * 0.3);
 		ve *= smoothstep(0.0, 0.12, hay - az2);
 		h *= mix(0.4, 1.0, smoothstep(0.3, 4.5, borde)) * mix(0.55, 1.35, medio) * mix(0.75, 1.2, chico);
@@ -69,7 +71,7 @@ void vertex() {
 	n_brizna = (VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	// color: verde u oro según las mismas manchas que pinta el terreno, más oscuro junto al suelo
 	float seca = smoothstep(0.35, 0.75, macro * 0.7 + medio * 0.3);
-	float oro = clamp(seca * 0.6 + (az - 0.5) * 0.9 + (mata ? 0.02 : -0.08), 0.0, 1.0);
+	float oro = clamp(seca * 0.6 + (az - 0.5) * 0.9 + (mata ? 0.02 : -0.08) + (cuanta < 0.5 ? 0.55 : 0.0), 0.0, 1.0);
 	vec3 verde = mix(vec3(0.105, 0.150, 0.034), vec3(0.215, 0.255, 0.070), az2), paja = mix(vec3(0.27, 0.215, 0.085), vec3(0.40, 0.33, 0.15), az2);
 	color = mix(verde, paja, oro); color = mix(color, vec3(0.40, 0.31, 0.15), espiga * smoothstep(0.3, 0.7, t));
 	color = mix(color, paja, smoothstep(0.75, 1.0, t) * 0.35); // puntas tostadas

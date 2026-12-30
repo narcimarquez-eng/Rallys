@@ -120,14 +120,14 @@ func _a_la_via(p: Vector3) -> float: var i := tramo.cercano(p); return Vector2(p
 # ---------------------------------------------------------------- fauna
 
 func _fauna(suelo: ShaderMaterial) -> void:
-	var mat := _material(suelo, false); var n := tramo.n(); var cual := 0; var mallas := {}; var i := 75
+	var mat := _material(suelo, false); var n := tramo.n(); var cual := 0; var mallas := {}; var i := 75; var hay := REBANOS.filter(func(r): return r[0] in tramo.pista.fauna)
 	while i < n - 60:
 		var p := Vector3.INF
 		for intento in 24:
 			var l := 1 if _az.randf() < 0.5 else -1; var q := _junto(i + _az.randi_range(-12, 12), l, _az.randf_range(13.0, 24.0))
 			if _pendiente(q) < 0.42 and _a_la_via(q) > 11.0 and _despejado(q) and _grupos.all(func(o): return o.distance_to(q) > 30.0): p = q; break
 		if p == Vector3.INF: i += 25; continue
-		var f: Array = REBANOS[cual % REBANOS.size()]; var m: Dictionary = _modelos[f[0]]; cual += 1; i += 150
+		var f: Array = hay[cual % hay.size()]; var m: Dictionary = _modelos[f[0]]; cual += 1; i += 150
 		if not mallas.has(f[0]): mallas[f[0]] = _malla(m.cerca)
 		var bichos := []; var ts := []; var ds := []
 		for k in f[1]:
@@ -214,7 +214,7 @@ func _flores() -> void:
 	for f in FLORES: for v in 2: mallas[f + str(v)] = _malla(_modelos[f + str(v)].cerca if _alta else _modelos[f + str(v)].lejos)
 	var i := 6
 	while i < tramo.n() - 6: # manchas de una o dos especies a los lados
-		i += _az.randi_range(3, 10); var l := 1 if _az.randf() < 0.5 else -1; var c := _junto(i, l, 2.4 + 6.5 * _az.randf() * _az.randf()); var zona := (i / 90) * 7 % FLORES.size(); var esp: String = FLORES[zona if _az.randf() < 0.6 else _az.randi() % FLORES.size()]
+		i += int(_az.randi_range(3, 10) / float(tramo.pista.flores)); var l := 1 if _az.randf() < 0.5 else -1; var c := _junto(i, l, 2.4 + 6.5 * _az.randf() * _az.randf()); var zona := (i / 90) * 7 % FLORES.size(); var esp: String = FLORES[zona if _az.randf() < 0.6 else _az.randi() % FLORES.size()]
 		var r := _az.randf_range(1.2, 3.4); var ts := []; if not _al_sol(c): continue
 		for k in int(r * r * 2.6) + 5:
 			var a := _az.randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * r * sqrt(_az.randf())

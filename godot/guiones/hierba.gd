@@ -25,7 +25,7 @@ func montar(t: Tramo, suelo: ShaderMaterial, alta: bool) -> void:
 func _material(suelo: ShaderMaterial, alcance: float, mata: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://sombreadores/hierba.gdshader")
 	for p in ["alturas", "normales", "mapa", "lado", "celdas"]: m.set_shader_parameter(p, suelo.get_shader_parameter(p))
-	m.set_shader_parameter("alcance", alcance); m.set_shader_parameter("mata", mata); m.set_shader_parameter("luz", 1.7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0); _mats.append(m); return m
+	m.set_shader_parameter("alcance", alcance); m.set_shader_parameter("mata", mata); m.set_shader_parameter("cuanta", tramo.pista.hierba); m.set_shader_parameter("luz", 1.7 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0); _mats.append(m); return m
 
 ## Material para las matas altas, que se siembran con la tabla del tramo
 func de_matas(suelo: ShaderMaterial, alcance: float) -> ShaderMaterial: return _material(suelo, alcance, true)

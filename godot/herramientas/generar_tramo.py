@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Genera el tramo «Puerto del Pinsapar»: relieve, carretera y vegetación (necesita numpy, scipy y pillow).
-Uso: python3 generar_tramo.py [vista.png]   → escribe ../recursos/tramos/pinsapar/
-Ejes: x este, z sur, y arriba. Para otra pista: cambia VERTICES, SALTOS, FIRMES y monte()."""
+"""Genera los tramos: relieve, carretera y vegetación (necesita numpy, scipy y pillow).
+Uso: python3 generar_tramo.py pinsapar|canon [vista.png]   → escribe ../recursos/tramos/<tramo>/
+Ejes: x este, z sur, y arriba. Para otra pista: añade su VERTICES, SALTOS, FIRMES, INICIO y su monte."""
 import sys, os, json, gzip
 import numpy as np
 from scipy.spatial import cKDTree
@@ -11,8 +11,9 @@ from PIL import Image, ImageDraw
 LADO, N = 1536.0, 1024                 # metros y celdas del terreno que se pisa
 LEJOS, NL = 7680.0, 320                # montañas del fondo
 CEL = LADO / N
+CUAL = sys.argv[1] if len(sys.argv) > 1 else 'pinsapar'; CANON = CUAL == 'canon'; assert CUAL in ('pinsapar', 'canon')
 rng = np.random.default_rng(48)
-sal = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'recursos', 'tramos', 'pinsapar')
+sal = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'recursos', 'tramos', CUAL)
 os.makedirs(sal, exist_ok=True)
 
 # (x, z, radio): la carretera va por esta poligonal, con un arco en cada vértice
@@ -23,7 +24,15 @@ VERTICES = [(-480, 500, 70), (-120, 570, 220), (280, 510, 140), (560, 420, 80), 
 SALTOS = [(.095, .9, 15), (.30, 1.0, 16), (.455, 1.1, 16), (.70, 1.1, 17), (.845, 1.2, 17)]
 # fracción de la vuelta desde la que el firme es: 0 tierra, 1 grava
 FIRMES = [(0, 0), (.17, 1), (.36, 0), (.50, 1), (.62, 0), (.80, 1), (.90, 0)]
-ANCHO = 3.7                            # semiancho en recta
+INICIO, NOMBRE, RAMPA, ANCHO = (-250, 545), 'Puerto del Pinsapar', .115, 3.7   # salida (en una recta), pendiente máxima y semiancho en recta
+if CANON:   # más rápido y abierto, entre mesetas
+    VERTICES = [(-600, 400, 90), (-430, 570, 90), (50, 545, 300), (420, 600, 110), (620, 430, 90), (540, 200, 60), (330, 250, 35), (200, 100, 50),
+                (420, -20, 60), (620, -180, 70), (560, -480, 100), (300, -580, 130), (120, -420, 50), (230, -230, 45), (40, -130, 50), (-120, -330, 60),
+                (-320, -560, 90), (-560, -500, 80), (-600, -260, 70), (-400, -160, 28), (-560, 20, 40), (-330, 130, 60), (-60, 100, 60), (-30, 300, 45),
+                (-280, 330, 60), (-420, 250, 50)]
+    SALTOS = [(.10, 1.1, 18), (.215, 1.0, 16), (.40, 1.3, 20), (.62, 1.1, 18), (.905, 1.0, 17)]
+    FIRMES = [(0, 0), (.14, 1), (.30, 0), (.47, 1), (.55, 0), (.74, 1), (.84, 0)]
+    INICIO, NOMBRE, RAMPA, ANCHO = (-120, 551), 'Cañón Rojo', .10, 4.0
 
 def ruido(x, z, esc, oct=5, sem=0, crestas=False):
     """fBm de valor con gradientes suaves, periódico cada 256 celdas"""
@@ -41,7 +50,21 @@ def ruido(x, z, esc, oct=5, sem=0, crestas=False):
 
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
+EJE = None                             # la carretera, para que las mesetas la dejen pasar
+def canon(x, z):
+    """mesetas de paredes escalonadas con el fondo del cañón casi llano"""
+    h = 22 + 34 * ruido(x, z, 520, 4, 21) + 5 * ruido(x, z, 90, 4, 22); r = np.hypot(x, z)
+    m = ruido(x, z, 330, 4, 23) + .10 * ruido(x, z, 38, 3, 24) + ss(640, 1050, r) * .34
+    if EJE is not None: d = EJE.query(np.c_[np.ravel(x), np.ravel(z)], distance_upper_bound=140)[0].reshape(np.shape(x)); d = np.where(np.isfinite(d), d, 140); m = m - .55 * (1 - ss(15, 66, d))
+    alto = 1 + .9 * ss(700, 1900, r) + .35 * ruido(x, z, 700, 2, 25)
+    for a, b, k in ((.02, .055, 17), (.085, .115, 24), (.17, .20, 31), (.29, .33, 38)): h = h + k * alto * ss(a, b, m)   # cada escalón, una pared
+    return h + 6 * ss(-.05, .3, m)
+
 def monte(x, z):
+    if CANON: return canon(x, z)
+    return sierra(x, z)
+
+def sierra(x, z):
     """relieve antes de hacer la carretera"""
     h = 26 + 95 * ss(520, -420, z + .12 * x)                              # la ladera sube hacia el norte
     h += 42 * np.exp(-((x - 420) ** 2 + (z + 60) ** 2) / 210 ** 2)        # el espolón de las horquillas
@@ -69,15 +92,15 @@ def trazar():
     P, L = parejo(P, 1.0); P = gaussian_filter1d(P, 7, axis=0, mode='wrap')
     d = np.roll(P, -1, 0) - np.roll(P, 1, 0); d /= np.linalg.norm(d, axis=1)[:, None]; a = np.linspace(0, 2 * np.pi, len(P), endpoint=False)
     k = np.abs(np.gradient(np.unwrap(np.arctan2(d[:, 0], d[:, 1])))); recto = gaussian_filter1d((k < .006).astype(float), 18, mode='wrap')
-    recto *= ss(60, 170, np.hypot(P[:, 0] + 250, P[:, 1] - 545))              # la recta de salida, recta
-    f0 = np.argmin(np.hypot(P[:, 0] + 250, P[:, 1] - 545)) / len(P); fr = (np.arange(len(P)) / len(P) - f0) % 1
+    recto *= ss(60, 170, np.hypot(P[:, 0] - INICIO[0], P[:, 1] - INICIO[1]))              # la recta de salida, recta
+    f0 = np.argmin(np.hypot(P[:, 0] - INICIO[0], P[:, 1] - INICIO[1])) / len(P); fr = (np.arange(len(P)) / len(P) - f0) % 1
     for f, _, _ in SALTOS: recto *= 1 - np.exp(-((fr - f - .004) * L / 60) ** 4)   # ni los saltos
     onda = 4.2 * np.sin(29 * a + .7) + 2.6 * np.sin(43 * a + 2.1) + 2.2 * np.sin(17 * a + 4)
     P = P + np.c_[d[:, 1], -d[:, 0]] * (onda * recto ** 2)[:, None]           # las rectas ondulan un poco
     P, _ = parejo(P, 1.0); P = gaussian_filter1d(P, 7, axis=0, mode='wrap')   # curvas de transición
     return parejo(P, 2.0)
 
-P, LARGO = trazar(); M = len(P); PASO = LARGO / M
+P, LARGO = trazar(); EJE = cKDTree(P); M = len(P); PASO = LARGO / M
 T = np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1)[:, None]
 rum = np.unwrap(np.arctan2(T[:, 0], T[:, 1])); dr = (np.roll(rum, -1) - np.roll(rum, 1) + np.pi) % (2 * np.pi) - np.pi
 K = gaussian_filter1d(dr / (2 * PASO), 2, mode='wrap')                     # curvatura, + a la izquierda
@@ -85,13 +108,13 @@ IZQ = np.c_[T[:, 1], -T[:, 0]]                                             # izq
 # rasante: el monte suavizado, con la pendiente limitada, más los saltos
 y = gaussian_filter1d(monte(P[:, 0], P[:, 1]), 28, mode='wrap')
 for _ in range(400):
-    d = np.roll(y, -1) - y; ex = d - np.clip(d, -.115 * PASO, .115 * PASO)
+    d = np.roll(y, -1) - y; ex = d - np.clip(d, -RAMPA * PASO, RAMPA * PASO)
     if np.abs(ex).max() < 1e-3: break
     y += ex * .25; y -= np.roll(ex, 1) * .25; y = gaussian_filter1d(y, 1.0, mode='wrap')
 y = gaussian_filter1d(y, 6, mode='wrap')
 s_ = np.arange(M) * PASO
 # la salida: a mitad de la recta sur
-ini = int(np.argmin(np.hypot(P[:, 0] + 250, P[:, 1] - 545)))
+ini = int(np.argmin(np.hypot(P[:, 0] - INICIO[0], P[:, 1] - INICIO[1])))
 for v in ('P', 'T', 'K', 'IZQ', 'y'): globals()[v] = np.roll(globals()[v], -ini, axis=0)
 for f, a, l in SALTOS:
     d = (s_ - f * LARGO + LARGO / 2) % LARGO - LARGO / 2; i = int(f * M)
@@ -137,7 +160,8 @@ Ws = np.full(H.size, ANCHO); Ws[q] = semi_; Fs = np.zeros(H.size); Fs[q] = fir_
 dist = np.full(H.size, 90.0); dist[q] = d - semi_; dist = dist.reshape(H.shape)
 claros = ruido(X, Z, 230, 3, 7) + .25 * ruido(X, Z, 60, 2, 8)
 bosque = ss(-.16, .12, claros) * ss(4, 14, dist) * (1 - ss(.75, 1.05, pend))
-plaza = np.exp(-(((X + 250) / 130) ** 2 + ((Z - 545) / 60) ** 2) ** 2); bosque *= 1 - plaza
+plaza = np.exp(-(((X - INICIO[0]) / 130) ** 2 + ((Z - INICIO[1]) / 60) ** 2) ** 2); bosque *= 1 - plaza
+if CANON: bosque *= .30
 mapa = np.dstack([c8(127.5 + Ds.reshape(H.shape) * 10), c8(Ws.reshape(H.shape) * 20), c8(Fs.reshape(H.shape) * 255), c8(bosque * 255)])
 def guarda(n, a): gzip.open(f'{sal}/{n}.bin', 'wb', 9).write(a.tobytes())
 guarda('alturas', H.astype('<f4')); guarda('normales', nor); guarda('mapa', mapa)
@@ -163,24 +187,30 @@ bq = lambda x, z: en(bosque, x, z)
 x, z = sembrar(26000, lambda x, z: np.where(en(dist, x, z) > 3.6, .025 + .9 * bq(x, z), 0) * (en(pend, x, z) < .95), 5.2)
 alt = en(H, x, z) + 22 * ruido(x, z, 160, 2, 9); r = rng.random(len(x))
 tipo = np.where(alt > 88, np.where(r < .9, 0, 1), np.where(alt > 55, np.where(r < .45, 0, np.where(r < .93, 1, 2)), np.where(r < .72, 1, np.where(r < .84, 2, 0))))
+if CANON:   # árboles carcaj, sueltos y en grupos
+    x, z = sembrar(26000, lambda x, z: np.where(en(dist, x, z) > 3.8, np.where(en(dist, x, z) < 85, .02 + 1.1 * bq(x, z), .012 + .35 * bq(x, z)), 0) * (en(pend, x, z) < .55), 6.5)
+    r = rng.random(len(x)); tipo = np.where(r < .52, 0, np.where(r < .90, 1, 2))
 arboles = tabla(x, z, tipo, .62, 1.12, .25)
 x, z = sembrar(16000, lambda x, z: np.where((en(dist, x, z) > 2.2) & (en(dist, x, z) < 70), .10 + .5 * bq(x, z), 0) * (en(pend, x, z) < 1), 1.6, 70)
+if CANON: q_ = rng.random(len(x)) < .75; x, z = x[q_], z[q_]
 matas = tabla(x, z, rng.integers(0, 8, len(x)), .8, 1.7, .05)
 x, z = sembrar(24000, lambda x, z: np.where((en(dist, x, z) > 2.0) & (en(dist, x, z) < 85), .05 + .5 * ss(.4, .9, en(pend, x, z)), 0), 2.2, 80)
 rocas = tabla(x, z, rng.integers(0, 7, len(x)), .5, 1.5, .12); g = rng.random(len(x)) < .12; rocas[g, 4] *= 1.9
 cerca = en(dist, rocas[:, 0].astype(float), rocas[:, 2].astype(float)) < 4; rocas[cerca, 4] = np.minimum(rocas[cerca, 4], .7)
 x, z = sembrar(420000, lambda x, z: np.where((en(dist, x, z) > .5) & (en(dist, x, z) < 26), (.3 + .7 * ss(-.15, .25, ruido(x, z, 9, 2, 12))) * (1 - ss(5, 26, en(dist, x, z)) * .8), 0) * (en(pend, x, z) < .8), .62, 28)
+if CANON: q_ = rng.random(len(x)) < .30; x, z = x[q_], z[q_]
 hierba = tabla(x, z, (rng.random(len(x)) < .4).astype(int), .8, 1.5, .03)
+for n, a in (('árboles', arboles), ('matas', matas), ('rocas', rocas)): assert en(dist, a[:, 0].astype(float), a[:, 2].astype(float)).min() > 1.5, n + ' en la pista'
 for n, a in (('arboles', arboles), ('matas', matas), ('rocas', rocas), ('hierba', hierba)): guarda(n, a); print(f'  {n}: {len(a)}')
 
-json.dump({'nombre': 'Puerto del Pinsapar', 'lado': LADO, 'celdas': N, 'lejos_lado': LEJOS, 'lejos_celdas': NL, 'largo': round(LARGO, 2), 'paso': PASO,
+json.dump({'nombre': NOMBRE, 'lado': LADO, 'celdas': N, 'lejos_lado': LEJOS, 'lejos_celdas': NL, 'largo': round(LARGO, 2), 'paso': PASO,
            'puntos': [[round(float(c), 3) for c in (P[k, 0], y[k], P[k, 1], semi[k], K[k] * 1000, per[k], firme[k])] for k in range(M)]},
           open(f'{sal}/tramo.json', 'w'), separators=(',', ':'))
-if len(sys.argv) > 1:
+if len(sys.argv) > 2:
     luz = np.clip((nor[..., 0] / 127.5 - 1) * -.5 + (nor[..., 1] / 127.5 - 1) * -.5 + .75, 0, 1)[..., None]
     im = np.dstack([90 + H * .5, 120 + H * .4 - bosque * 40, 80 + H * .3]) * (.35 + luz * .75); im = Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)); dr = ImageDraw.Draw(im)
     pt = [((p[0] + LADO / 2) / CEL, (p[1] + LADO / 2) / CEL) for p in P]
     for k in range(M): dr.line([pt[k], pt[(k + 1) % M]], fill=(200, 200, 200) if firme[k] > .5 else (225, 170, 110), width=5)
     for f, _, _ in SALTOS: a = pt[int(f * M)]; dr.ellipse([a[0] - 6, a[1] - 6, a[0] + 6, a[1] + 6], outline='red', width=2)
     a = pt[0]; dr.ellipse([a[0] - 8, a[1] - 8, a[0] + 8, a[1] + 8], fill='white')
-    im.save(sys.argv[1])
+    im.save(sys.argv[2])

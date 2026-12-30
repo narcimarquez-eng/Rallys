@@ -6,6 +6,7 @@ Uso: python3 texturas.py <carpeta de descargas>
 import sys, os, json, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
+CANON = ['red_sand', 'sandy_gravel_02', 'cliff_side', 'red_dirt_mud_01', 'dry_ground_rocks', 'red_mud_stones']   # el otro tramo
 CAPAS = ['rocky_terrain_02', 'grass_ground', 'rock_face_03', 'gravelly_sand', 'rocky_trail', 'brown_mud_dry']
 CIELO = 'kloofendal_48d_partly_cloudy_puresky'
 tmp = sys.argv[1]; aqui = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'recursos')
@@ -21,15 +22,18 @@ def una(a):
     for k, n in (('Diffuse', 'c'), ('nor_gl', 'n'), ('Rough', 'r'), ('AO', 'o'), ('Displacement', 'h')):
         if k in f: r[n] = baja(f[k]['2k']['jpg']['url'], f'{tmp}/{a}_{n}.jpg')
     return r
-with ThreadPoolExecutor(6) as e: F = list(e.map(una, CAPAS))
-for tam in (1024, 2048):
+def suelo(capas, nombre, tam):
+    with ThreadPoolExecutor(6) as e: F = list(e.map(una, capas))
     C = Image.new('RGBA', (tam, tam * 6)); N = Image.new('RGBA', (tam, tam * 6))
     for i, f in enumerate(F):
         ab = lambda n, m: Image.open(f[n]).convert(m).resize((tam, tam), Image.LANCZOS) if n in f else Image.new(m, (tam, tam), 255)
         c = ab('c', 'RGB'); h = ab('h', 'L'); lo, hi = h.getextrema(); h = h.point(lambda v: int((v - lo) * 255 / max(1, hi - lo)))
         n = ab('n', 'RGB').split()
         C.paste(Image.merge('RGBA', (*c.split(), h)), (0, i * tam)); N.paste(Image.merge('RGBA', (n[0], n[1], ab('r', 'L'), ab('o', 'L'))), (0, i * tam))
-    C.save(f'{aqui}/terreno/suelo_color_{tam}.webp', quality=92, exact=True); N.save(f'{aqui}/terreno/suelo_normal_{tam}.webp', quality=93, exact=True)
+    C.save(f'{aqui}/terreno/{nombre}_color_{tam}.webp', quality=92, exact=True); N.save(f'{aqui}/terreno/{nombre}_normal_{tam}.webp', quality=93, exact=True)
+for tam in (1024, 2048): suelo(CANON, 'canon', tam)
+if len(sys.argv) > 2: sys.exit()   # (con un segundo argumento, solo el cañón)
+for tam in (1024, 2048): suelo(CAPAS, 'suelo', tam)
 # plantas: color + transparencia en una imagen (Poly Haven los da por separado)
 import numpy as np
 from PIL import ImageFilter

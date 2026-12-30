@@ -5,7 +5,7 @@ var fallos := 0
 func _comprueba(q: String, ok: bool, dato := "") -> void:
 	print(("bien  " if ok else "MAL   ") + q + ("  (" + dato + ")" if dato else "")); fallos += 0 if ok else 1
 func _initialize() -> void:
-	var t: Node = load("res://guiones/tramo.gd").new(); root.add_child(t); t.cargar(false); t.set_process(false)
+	var t: Node = load("res://guiones/tramo.gd").new(); root.add_child(t); t.cargar(false, "canon" if "--tramo=canon" in OS.get_cmdline_user_args() else "pinsapar"); t.set_process(false)
 	var c: Node = load("res://guiones/coche.gd").new(); c.tramo = t; c.montar("rally_wrc"); root.add_child(c); c.freeze = true; t.vida.coche = c; t.hierba.coche = c; t.circuito.coche = c; await process_frame; t.vida.set_process(false)
 	var v: Node = t.vida; print("personas=%d grupos=%d rebaños=%d aves=%d manchas=%d" % [v.personas, v._grupos.size(), v._rebanos.size(), v._rapaces.size(), v._manchas.size()])
 	_comprueba("hay público, rebaños y flores", v.personas > 120 and v._rebanos.size() >= 6 and v._manchas.size() > 100)

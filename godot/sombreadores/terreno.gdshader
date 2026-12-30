@@ -11,6 +11,7 @@ uniform float lado = 1536.0;
 uniform float celdas = 1024.0;
 uniform bool lejano = false;
 uniform bool detalle = true;
+uniform bool desierto = false; // mesetas: estratos en las paredes y arena en lo llano
 uniform float mojado = 0.0;
 varying vec3 mundo;
 varying float dist_cam;
@@ -43,6 +44,12 @@ void fragment() {
 	vec4 m = lejano ? vec4(1.0, 0.18, 0.0, smoothstep(0.35, 0.6, ruido(mundo.xz * 0.006))) : texture(mapa, uv);
 	// pesos: 0 hierba, 1 hierba seca, 2 roca, 3 tierra, 4 grava, 5 cuneta y suelo de bosque
 	float roca = smoothstep(0.62, 0.95, pend + (medio - 0.5) * 0.35);
+	if (desierto) { // de lejos la malla no resuelve los escalones: manda la pendiente del triángulo que se dibuja
+		float fl = lejano ? 1.0 : smoothstep(70.0, 200.0, dist_cam);
+		vec3 gn = cross(dFdx(mundo), dFdy(mundo)); gn *= sign(gn.y + 1e-9) / max(length(gn), 1e-6);
+		pend = mix(pend, max(pend, length(gn.xz) / max(gn.y, 0.05)), fl); n = normalize(mix(n, gn, fl * 0.8));
+		roca = smoothstep(mix(0.45, 0.10, fl), mix(0.75, 0.34, fl), pend + (medio - 0.5) * mix(0.35, 0.08, fl));
+	}
 	float seca = smoothstep(0.35, 0.75, macro * 0.7 + medio * 0.3);
 	float w0 = (1.0 - seca) * 0.75, w1 = seca * 0.8 + 0.25, w5 = m.a * 0.75, w3 = 0.0, w4 = 0.0;
 	w0 *= 1.0 - w5; w1 *= 1.0 - w5;
@@ -79,7 +86,11 @@ void fragment() {
 	}
 	color /= tot; nr /= tot;
 	color *= mix(0.78, 1.18, ruido(mundo.xz * 0.045 + 7.0)) * mix(0.9, 1.1, medio);
-	color = mix(color, color * vec3(1.12, 1.02, 0.80), (w0 + w1) * 0.7);
+	if (desierto) {
+		float y = mundo.y + (medio - 0.5) * 2.5 + (macro - 0.5) * 9.0, capa = ruido(vec2(y * 0.32, 3.0)), fina = ruido(vec2(y * 1.7, 9.0));
+		vec3 estrato = mix(vec3(0.95, 0.55, 0.40), vec3(1.55, 1.18, 0.92), smoothstep(0.25, 0.75, capa)) * mix(0.82, 1.14, fina);
+		color = mix(color * vec3(1.45, 1.02, 0.82), color * estrato, roca);
+	} else color = mix(color, color * vec3(1.12, 1.02, 0.80), (w0 + w1) * 0.7);
 	color *= 1.0 - rodera * 0.24; // roderas: tierra apretada, más oscura y algo más lisa
 	color = mix(color, color * 1.14, pista * (1.0 - rodera) * 0.6);
 	vec2 nt = (nr.rg * 2.0 - 1.0) * (1.0 - smoothstep(40.0, 160.0, dist_cam)) * (1.0 - rodera * 0.4);
