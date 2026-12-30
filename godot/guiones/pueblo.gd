@@ -12,7 +12,8 @@ func montar(t: Tramo, d: Dictionary, alta: bool) -> void:
 	mats = [casas, calle]
 	var firme := StaticBody3D.new(); firme.collision_layer = 1; add_child(firme)
 	for nom in ["casas", "detalle", "calle"]:
-		for q in bytes_to_var(FileAccess.get_file_as_bytes(t._dir + nom + ".bin").decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)):
+		var z := FileAccess.get_file_as_bytes(t._dir + nom + ".bin") # (tamaño en claro y zstd: comprime.py)
+		for q in bytes_to_var(z.slice(8).decompress(z.decode_u64(0), FileAccess.COMPRESSION_ZSTD)):
 			var ca: int = q[4] / 4; var ma := ArrayMesh.new(); var corto: bool = q[4] < 65536; var ix := indices(ca)
 			ma.set("_surfaces", [{"primitive": Mesh.PRIMITIVE_TRIANGLES, "format": q[1], "vertex_data": q[2], "attribute_data": q[3], "vertex_count": q[4], "aabb": q[5], "uv_scale": q[6], "index_data": _a16(ix) if corto else ix.to_byte_array(), "index_count": ix.size()}])
 			var m := MeshInstance3D.new(); m.mesh = ma; m.position = q[0]; add_child(m)

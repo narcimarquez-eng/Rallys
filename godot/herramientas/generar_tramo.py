@@ -164,7 +164,7 @@ plaza = np.exp(-(((X - INICIO[0]) / 130) ** 2 + ((Z - INICIO[1]) / 60) ** 2) ** 
 if CANON: bosque *= .30
 mapa = np.dstack([c8(127.5 + Ds.reshape(H.shape) * 10), c8(Ws.reshape(H.shape) * 20), c8(Fs.reshape(H.shape) * 255), c8(bosque * 255)])
 def guarda(n, a): gzip.open(f'{sal}/{n}.bin', 'wb', 9).write(a.tobytes())
-guarda('alturas', H.astype('<f4')); guarda('normales', nor); guarda('mapa', mapa)
+guarda('alturas', (np.round(H * 256) / 256).astype('<f4')); guarda('normales', nor); guarda('mapa', mapa)
 el = np.arange(NL + 1) * LEJOS / NL - LEJOS / 2; XL, ZL = np.meshgrid(el, el); HL = monte(XL, ZL)
 hondo = np.maximum(np.abs(XL), np.abs(ZL)) < LADO / 2 - 5; HL -= hondo * 60
 gz, gx = np.gradient(HL, LEJOS / NL); nn = np.sqrt(1 + gx ** 2 + gz ** 2)

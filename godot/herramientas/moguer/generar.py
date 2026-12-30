@@ -109,7 +109,7 @@ Ws = np.full(H.size, 3.5); Ws[q] = semi[i]; Fs = np.zeros(H.size); Fs[q] = np.wh
 ur = gaussian_filter(OCU.astype(np.float32), 24)[idx(Z.ravel()), idx(X.ravel())]; pueblo = ss(.03, .16, ur); casa = OCU[idx(Z.ravel()), idx(X.ravel())]
 mapa = np.dstack([c8(127.5 + Ds.reshape(H.shape) * 10), c8(Ws.reshape(H.shape) * 20), c8(Fs.reshape(H.shape) * 255), c8(np.where(casa, 255, pueblo * 230)).reshape(H.shape)])
 def guarda(n, a): gzip.open(f'{sal}/{n}.bin', 'wb', 9).write(np.ascontiguousarray(a).tobytes())
-guarda('alturas', H.astype('<f4')); guarda('normales', nor); guarda('mapa', mapa)
+guarda('alturas', (np.round(H * 256) / 256).astype('<f4')); guarda('normales', nor); guarda('mapa', mapa)
 el = np.arange(NL + 1) * LEJOS / NL - LEJOS / 2; XL, ZL = np.meshgrid(el, el); HL = gaussian_filter(MDT, 5); HL = map_coordinates(HL, [(ZL + 4129700 - CY) / 2, (XL + CX - 690047) / 2], order=1, mode='nearest')
 HL = gaussian_filter(HL, 1.0); HL -= 45.0 * (np.maximum(np.abs(XL), np.abs(ZL)) < LADO / 2 - 5); a_, b_ = np.gradient(HL, LEJOS / NL); nn = np.sqrt(1 + a_ ** 2 + b_ ** 2)
 guarda('lejos', HL.astype('<f4')); guarda('lejos_normales', np.dstack([c8(127.5 - b_ / nn * 127.5), c8(127.5 - a_ / nn * 127.5), np.full(HL.shape, 255, np.uint8), c8(np.hypot(a_, b_) * 127.5)]))

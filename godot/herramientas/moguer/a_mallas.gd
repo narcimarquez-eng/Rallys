@@ -1,6 +1,7 @@
 extends SceneTree
 ## Empaqueta las mallas en bruto de generar.py tal como las quiere la tarjeta: godot --headless --path . -s herramientas/moguer/a_mallas.gd -- <carpeta de paso>
 ## Cada .bin: gzip de var_to_bytes([[posición, formato, vértices, atributos, nº de vértices, caja, escala uv], …]); los índices son siempre 0 1 2 0 2 3
+## Falta después comprime.py, que lo deja en zstd, que es como lo lee guiones/pueblo.gd
 func _init() -> void:
 	var de := OS.get_cmdline_user_args()[0]
 	for nom in ["casas", "detalle", "calle"]:

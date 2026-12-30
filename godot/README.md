@@ -43,7 +43,7 @@ demostración con el piloto automático. Hay un récord por tramo y coche, con s
     y levanta las fachadas en relieve con `fachadas.py`; `casas.py` describe **una a una, mirando su foto, 673 casas:
     todas las que dan al recorrido y tienen foto propia en Moguer-3d**. Las demás (y los costados que la foto no enseña)
     toman del Catastro la planta, las alturas y el color, y el reparto de huecos es verosímil, no el real. Para describir más, añade líneas ahí;
-    `retratos.tscn` las retrata de frente para compararlas. Luego `a_mallas.gd` las convierte en escenas.
+    `retratos.tscn` las retrata de frente para compararlas. Luego `a_mallas.gd` las convierte en mallas y `comprime.py` las comprime.
   - `texturas.py`: baja las texturas y el cielo de Poly Haven y los empaqueta.
   - `blender/`: los coches. `coches_rally.py` define cada uno (cotas, faros, alerones, decoración), `taller.py` pone lo común
     (ruedas de tacos, jaula, baquets, faros auxiliares, barro, sombra de contacto) y `car_bodies.py` es el escultor de chapa
