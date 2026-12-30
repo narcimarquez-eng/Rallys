@@ -2,7 +2,7 @@
 
 Versión de Rallys para **Android y PC**, aparte del juego web. Tres tramos cerrados, el **Puerto del Pinsapar**
 (5,3 km de sierra: tierra y grava, horquillas) y el **Cañón Rojo** (6,3 km de desierto entre mesetas, más rápido) y **Moguer**
-(4,3 km por las calles de verdad del pueblo: losas, adoquín y asfalto entre casas encaladas), con **18 coches
+(5,0 km por las calles de verdad del pueblo, con Costa Rica y Fuentes enteras: losas, adoquín y asfalto entre casas encaladas), con **18 coches
 de rally y raid** esculpidos en Blender, del WRC al camión.
 
 ## Abrirlo
@@ -40,8 +40,8 @@ demostración con el piloto automático. Hay un récord por tramo y coche, con s
   - `generar_tramo.py pinsapar|canon`: el tramo entero. **Para otra pista**, añade ahí su trazado y su relieve, y en `PISTAS`
     (`guiones/tramo.gd`) su nombre, suelos, plantas, rocas y fauna.
   - `moguer/`: el tramo de Moguer. `generar.py` saca calles, relieve y 2.600 parcelas del proyecto Moguer-3d (Catastro, OpenStreetMap e IGN)
-    y levanta las fachadas en relieve con `fachadas.py`; `casas.py` describe **una a una, mirando su foto, las 96 casas del centro**
-    (plaza de Montemayor, Reyes Católicos, plaza del Cabildo, Andalucía, Castillo, 3 de Agosto y principio de Divina Pastora). Las demás
+    y levanta las fachadas en relieve con `fachadas.py`; `casas.py` describe **una a una, mirando su foto, 673 casas:
+    todas las que dan al recorrido y tienen foto propia en Moguer-3d**. Las demás (y los costados que la foto no enseña)
     toman del Catastro la planta, las alturas y el color, y el reparto de huecos es verosímil, no el real. Para describir más, añade líneas ahí;
     `retratos.tscn` las retrata de frente para compararlas. Luego `a_mallas.gd` las convierte en escenas.
   - `texturas.py`: baja las texturas y el cielo de Poly Haven y los empaqueta.
@@ -66,7 +66,7 @@ godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramien
 godot --headless --path . --fixed-fps 60 --script herramientas/prueba_vida.gd   # nadie en la pista; los rebaños huyen a tiempo
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_tiempo.gd
 ```
-Las cuatro últimas admiten también `-- --tramo=canon`. Para Moguer: `--script herramientas/prueba_moguer.gd` (calzada sin huecos ni paredes; gente y vallas en su sitio).
+Las cuatro últimas admiten también `-- --tramo=canon`. Para Moguer: `--script herramientas/prueba_moguer.gd` (calzada sin huecos ni paredes; gente con los pies en la acera, que se aparta sin atravesar casas; vallas en su sitio).
 
 ## Exportar
 `export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) , **Windows** y **Web**. Hacen falta las

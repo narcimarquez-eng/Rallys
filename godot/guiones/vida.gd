@@ -12,6 +12,7 @@ var tramo: Tramo
 var coche: Coche
 var gentio := 0.0 # cuánto se oye al público: 0…1
 var personas := 0
+var gentes := [] # [dónde está, lo que puede moverse] de cada persona: para las pruebas, que sin pantalla los MultiMesh no saben decirlo
 var _alta := false
 var _bytes: PackedByteArray
 var _modelos := {}
@@ -45,18 +46,19 @@ func _malla(m: Dictionary) -> ArrayMesh:
 	var r := ArrayMesh.new(); r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); return r
 
 func _material(suelo: ShaderMaterial, persona: bool) -> ShaderMaterial:
-	var m := ShaderMaterial.new(); m.shader = load("res://sombreadores/vida.gdshader"); m.set_shader_parameter("huesos", _huesos); m.set_shader_parameter("persona", persona)
+	var m := ShaderMaterial.new(); m.shader = load("res://sombreadores/vida.gdshader"); m.set_shader_parameter("huesos", _huesos); m.set_shader_parameter("persona", persona); m.set_shader_parameter("pueblo", tramo.pueblo != null)
 	for p in ["alturas", "lado", "celdas"]: m.set_shader_parameter(p, suelo.get_shader_parameter(p))
 	if persona: m.set_shader_parameter("foto", load(CARPETA + "gente.webp"))
 	_mats.append(m); return m
 
 ## Un MultiMesh con su propio centro; «caja» de sobra, porque el sombreador mueve lo que dibuja
-func _varios(malla: Mesh, mat: Material, ts: Array, datos: Array, desde: float, hasta: float, sombra: bool, holgura: float) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = datos.size() > 0; mm.mesh = malla; mm.instance_count = ts.size()
+func _varios(malla: Mesh, mat: Material, ts: Array, datos: Array, desde: float, hasta: float, sombra: bool, holgura: float, sitio := []) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = sitio.size() > 0; mm.use_custom_data = datos.size() > 0; mm.mesh = malla; mm.instance_count = ts.size()
 	var o := Vector3.ZERO
 	for t in ts: o += t.origin
 	o /= ts.size(); var caja := AABB()
 	for i in ts.size(): var t: Transform3D = ts[i]; t.origin -= o; mm.set_instance_transform(i, t); caja = caja.expand(t.origin) if i else AABB(t.origin, Vector3.ZERO); if datos.size(): mm.set_instance_custom_data(i, datos[i])
+	for i in sitio.size(): mm.set_instance_color(i, sitio[i])
 	var ni := MultiMeshInstance3D.new(); ni.multimesh = mm; ni.position = o; ni.material_override = mat; ni.custom_aabb = caja.grow(holgura); ni.visibility_range_begin = desde; ni.visibility_range_end = hasta; ni.lod_bias = 100.0
 	ni.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sombra else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ni.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; add_child(ni); return ni
 
@@ -103,20 +105,30 @@ func _publico(suelo: ShaderMaterial) -> void:
 			for intento in 14:
 				var a := _az.randf_range(g[0], g[1]); var fu := _az.randf_range(g[3], g[4])
 				if tramo.pueblo: # en la acera, contra la pared, o detrás de las vallas donde haya sitio
-					var li: float = tramo.margen(floori(a), g[2]); if li < 0.8: continue
-					fu = _az.randf_range(1.5, minf(li - 0.5, 4.5)) if li > 2.6 else li - 0.45
-				var p := _junto(floori(a), g[2], fu) + tramo.rumbo(floori(a)) * (a - floorf(a)) * m1; p.y = tramo.altura(p.x, p.z)
-				if tramo.pueblo and (tramo.pueblo.toca(p.x, p.z, 0.25) or _a_la_via(p) < 0.3): continue
+					var li: float = tramo.margen(floori(a), g[2]); if li < 1.15: continue # (donde la acera no da para apartarse, nadie)
+					fu = _az.randf_range(1.5, minf(li - 0.9, 4.5)) if li > 2.6 else li - 0.55
+				var p := _junto(floori(a), g[2], fu) + tramo.rumbo(floori(a)) * (a - floorf(a)) * m1; p.y = tramo.pie(p, tramo.cercano(p, floori(a), 8))
+				if tramo.pueblo and (tramo.pueblo.toca(p.x, p.z, 0.42) or _a_la_via(p) < 0.3 or _en_codo(p)): continue
 				if not _despejado(p) or _pendiente(p) > 0.75 or puestos.any(func(o): return o.distance_squared_to(p) < 0.55) or _borde(p) < (0.25 if tramo.pueblo else 1.9): continue
-				puestos.append(p); centro += p
+				puestos.append(p); centro += p; gentes.append([p, _sitio(p, tramo.cercano(p, floori(a), 8), g[2]) if tramo.pueblo else Color.WHITE])
 				var cl: String = "medico" if q >= g[5] + g[6] else ("comisario" if q >= g[5] else ("niño" if _az.randf() < 0.13 else "adulto")); var quien: String = clases[cl][_az.randi() % clases[cl].size()]
 				var mira := tramo.punto(floori(a)) - p; var esc := _az.randf_range(0.95, 1.05)
-				por.get_or_add(quien, []).append([Transform3D(Basis(Vector3.UP, atan2(mira.x, mira.z) + _az.randfn(0.0, 0.25)).scaled(Vector3.ONE * esc), p), Color(_az.randf(), [0, 0, 1, 2][_az.randi() % 4], 1.0 if cl in ["adulto", "niño"] else 0.0, _az.randf())]); break
+				por.get_or_add(quien, []).append([Transform3D(Basis(Vector3.UP, atan2(mira.x, mira.z) + _az.randfn(0.0, 0.25)).scaled(Vector3.ONE * esc), p), Color(_az.randf(), [0, 0, 1, 2][_az.randi() % 4], 1.0 if cl in ["adulto", "niño"] else 0.0, _az.randf()), gentes[-1][1]]); break
 		if puestos.is_empty(): continue
 		personas += puestos.size(); if g[5] > 1: _grupos.append(centro / puestos.size())
 		for k in por:
-			var ts: Array = por[k].map(func(x): return x[0]); var ds: Array = por[k].map(func(x): return x[1]); var corte := 34.0 if _alta else 17.0
-			_varios(cerca[k], mats[k], ts, ds, 0.0, corte, true, 5.0); _varios(lejos[k], mats[k], ts, ds, corte, 260.0 if _alta else 130.0, true, 5.0)
+			var ts: Array = por[k].map(func(x): return x[0]); var ds: Array = por[k].map(func(x): return x[1]); var si: Array = por[k].map(func(x): return x[2]) if tramo.pueblo else []; var corte := 34.0 if _alta else 17.0
+			_varios(cerca[k], mats[k], ts, ds, 0.0, corte, true, 5.0, si); _varios(lejos[k], mats[k], ts, ds, corte, 260.0 if _alta else 130.0, true, 5.0, si)
+
+## Lo que puede moverse alguien del pueblo sin meterse en una casa: hacia dónde queda la pared (x, z), cuánto hacia ella y cuánto a lo largo de la calle
+func _sitio(p: Vector3, i: int, l: int) -> Color:
+	var r := tramo.rumbo(i); r = Vector3(r.x, 0, r.z).normalized(); var f := Vector3.UP.cross(r) * l; var atras := 0.0; var lado := 0.0
+	while atras < 2.4 and not tramo.pueblo.toca(p.x + f.x * (atras + 0.1), p.z + f.z * (atras + 0.1), 0.42): atras += 0.1
+	while lado < 1.2 and [[1, 0.0], [-1, 0.0], [1, atras], [-1, atras]].all(func(q): var o: Vector3 = p + r * q[0] * (lado + 0.2) + f * q[1]; return not tramo.pueblo.toca(o.x, o.z, 0.42) and _despejado(o)): lado += 0.2
+	return Color(f.x, f.z, atras, lado)
+
+func _en_codo(p: Vector3) -> bool: # por dentro de una esquina cerrada, donde se cruzan las aceras
+	var c := tramo.cercano(p); return range(c - 3, c + 4).any(func(k): var d := p - tramo.punto(k); return absf(tramo.curvas[posmod(k, tramo.n())]) * d.dot(Vector3.UP.cross(tramo.rumbo(k)).normalized()) * signf(tramo.curvas[posmod(k, tramo.n())]) > 0.3)
 
 func _borde(p: Vector3) -> float: # lo mismo, leído del mapa: rápido, pero satura hacia los nueve metros
 	var u := clampi(roundi((p.x + tramo.lado * 0.5) / tramo.celda), 0, tramo.celdas); var v := clampi(roundi((p.z + tramo.lado * 0.5) / tramo.celda), 0, tramo.celdas); var k := (v * (tramo.celdas + 1) + u) * 4
@@ -158,7 +170,7 @@ func _fila(clip: Array, t: float) -> float: return clip[0] + fposmod(t * clip[2]
 func _process(dt: float) -> void:
 	if coche == null: return
 	_t += dt; var c := coche.global_position; var z := coche.global_transform.basis.z; var q := Vector2(z.x, z.z).normalized()
-	for m in _mats: m.set_shader_parameter("coche", c)
+	for m in _mats: m.set_shader_parameter("coche", c); m.set_shader_parameter("coche_z", q)
 	for m in _mats_flor: m.set_shader_parameter("coche", Vector4(c.x, c.y, c.z, coche.largo / 2.0)); m.set_shader_parameter("coche_z", q)
 	var cerca := INF
 	for g in _grupos: cerca = minf(cerca, g.distance_to(c))

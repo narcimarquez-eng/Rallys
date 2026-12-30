@@ -16,6 +16,21 @@ aqui = os.path.dirname(os.path.abspath(__file__)); M3, TMP = sys.argv[1:3]; sal 
 CX, CY = 691697.0, 4127550.0
 LADO, N = 1536.0, 1024; CEL = LADO / N; LEJOS, NL = 7680.0, 320
 C = json.load(open(aqui + '/datos/circuito.json'))
+# Desvíos sobre el circuito original: Costa Rica y Fuentes, enteras (del punto i al j del eje, por estos sitios; cada uno, con su calle)
+DESVIOS = [(350, 398, [('Calle Molinos', [(-88, -396), (-93, -418), (-106.5, -472), (-112.5, -514)]), ('Calle Panamá', [(-106, -519), (-64, -538)]), ('Calle Perú', [(-59, -545), (-88, -627)]), ('Calle Argentina', [(-83, -634), (-10, -653)]),
+              ('Calle Costa Rica', [(-3, -649), (20, -562), (25, -536), (28, -519), (35, -476), (44, -434)]), ('Plaza de la Coronación', [(52, -418), (60, -411), (71, -412), (78, -423)])]),
+           (809, 906, [('Calle Pino de la Corona', [(261, 441), (284, 413.5), (345, 343), (374, 308)]), ('Calle Fuentes', [(374, 300), (350, 281), (308, 245), (276, 218), (264, 205), (243, 192), (222, 182), (207, 177), (186, 177), (173, 176), (155, 173), (135, 169), (91, 162), (63, 157)]),
+              ('Calle Cristóbal Colón', [(52, 153), (50, 148), (56, 144)]), ('Calle Padre Gómez', [(63, 143), (93, 129), (127, 118)]), ('Calle Santarén', [(130.5, 112), (127, 80), (125, 69)])])]
+def con_desvios(eje, nombres):
+    E, N_, i = [], [], 0
+    for a, b, partes_ in DESVIOS:
+        E += eje[i:a]; N_ += nombres[i:a]; i = b
+        for calle, pts in partes_:
+            for p in pts:
+                n = max(1, int(np.hypot(p[0] - E[-1][0], p[1] - E[-1][1]) / 3)); q = E[-1]
+                for k in range(1, n + 1): E.append([q[0] + (p[0] - q[0]) * k / n, q[1] + (p[1] - q[1]) * k / n]); N_.append(calle)
+    return E + eje[i:], N_ + nombres[i:]
+EJE, NOMBRES = con_desvios([p[:2] for p in C['eje']], [t['calle'] for t in C['tramos']])
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 # --- casas, calles y relieve
@@ -36,24 +51,32 @@ im = Image.new('L', (NR, NR)); d = ImageDraw.Draw(im)
 for p in partes: d.polygon([((a + LADO / 2) / R, (b + LADO / 2) / R) for a, b in p['r']], fill=255)
 IG = json.load(open(M3 + '/demo/iglesia.json')); IGC = np.array([IG['utm'][0] - CX, CY - IG['utm'][1]]); IGD = np.array([2.2, -2.2]); IGH = [tuple(map(float, IGC + IGD + (np.array([a - CX, CY - b]) - IGC) * .88)) for a, b in IG['huella']]   # la huella es aproximada: entera, tapa la calle de atrás
 d.polygon([((a + LADO / 2) / R, (b + LADO / 2) / R) for a, b in IGH], fill=255)
-OCU = np.asarray(im) > 0; LIBRE = distance_transform_edt(~OCU) * R; SIGNO = LIBRE - distance_transform_edt(OCU) * R; GZ, GX = np.gradient(gaussian_filter(SIGNO, 1.5))
+OCU = np.asarray(im) > 0; LIBRE = distance_transform_edt(~OCU) * R
+SIGNO = LIBRE - distance_transform_edt(OCU) * R; GZ, GX = np.gradient(gaussian_filter(SIGNO, 1.5))
 def libre(x, z, que=None): return map_coordinates(LIBRE if que is None else que, [(np.asarray(z) + LADO / 2) / R - .5, (np.asarray(x) + LADO / 2) / R - .5], order=1, mode='nearest')
 
 # --- trazado: el eje real, con las esquinas abiertas todo lo que dejan las casas
 def parejo(P, paso):
     Q = np.vstack([P, P[:1]]); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]; m = int(round(s[-1] / paso)); t = np.linspace(0, s[-1], m, endpoint=False)
     return np.c_[np.interp(t, s, Q[:, 0]), np.interp(t, s, Q[:, 1])], s[-1]
-P = np.array(C['eje'])[:, :2]; P, _ = parejo(P, 1.0); P0 = P.copy()
-for k in range(700):
+P = np.array(EJE); P, _ = parejo(P, 1.0); P0 = P.copy()
+for k in range(700): # (en la entrada a la calle Panamá se deja arrimar más a la esquina: si no, se llega cruzado a la boca, que es estrecha)
     P += .30 * ((np.roll(P, 1, 0) + np.roll(P, -1, 0)) / 2 - P)
     if k % 20 == 0: P += .10 * (gaussian_filter1d(P, 5, axis=0, mode='wrap') - P)
-    q = libre(P[:, 0], P[:, 1], SIGNO); falta = np.clip(3.1 - q, 0, 2.5); i, j = idx(P[:, 1]), idx(P[:, 0]); g = np.c_[GX[i, j], GZ[i, j]]; g /= np.linalg.norm(g, axis=1)[:, None] + 1e-6; P += g * (falta * .22)[:, None]
+    q = libre(P[:, 0], P[:, 1], SIGNO); falta = np.clip(3.1 - 1.0 * np.exp(-((P[:, 0] + 110) ** 2 + (P[:, 1] + 517) ** 2) / 40) - q, 0, 2.5); i, j = idx(P[:, 1]), idx(P[:, 0]); g = np.c_[GX[i, j], GZ[i, j]]; g /= np.linalg.norm(g, axis=1)[:, None] + 1e-6; P += g * (falta * .22)[:, None]
     if k % 25 == 24: P, _ = parejo(P, 1.0)
-P = gaussian_filter1d(P, 1.5, axis=0, mode='wrap'); P, LARGO = parejo(P, 2.0); M = len(P); PASO = LARGO / M
-ini = (int(np.argmin(np.hypot(P[:, 0] - C['eje'][0][0], P[:, 1] - C['eje'][0][1]))) - 50) % M; P = np.roll(P, -ini, 0)
+for k in range(20): # en los callejones, por el medio
+    n_ = np.roll(P, -2, 0) - np.roll(P, 2, 0); n_ /= np.linalg.norm(n_, axis=1)[:, None]; n_ = np.c_[n_[:, 1], -n_[:, 0]]; hh = []
+    for l in (1, -1):
+        a_ = np.full(len(P), 9.0)
+        for s in np.arange(9, .2, -.25): q = P + n_ * l * s; a_[OCU[idx(q[:, 1]), idx(q[:, 0])]] = s
+        hh.append(minimum_filter1d(a_, 5, mode='wrap'))
+    e_ = gaussian_filter1d((hh[0] + hh[1] < 6.5).astype(float), 3, mode='wrap')[:, None]; P += n_ * e_ * gaussian_filter1d(np.where(hh[0] + hh[1] < 6.5, (hh[0] - hh[1]) * .3, 0), 2, mode='wrap')[:, None]; P += (gaussian_filter1d(P, 1.0 if k < 12 else .6, axis=0, mode='wrap') - P) * e_
+P = gaussian_filter1d(P, .9, axis=0, mode='wrap'); P, LARGO = parejo(P, 2.0); M = len(P); PASO = LARGO / M
+ini = (int(np.argmin(np.hypot(P[:, 0] - EJE[0][0], P[:, 1] - EJE[0][1]))) - 50) % M; P = np.roll(P, -ini, 0)
 T = np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1)[:, None]; IZQ = np.c_[T[:, 1], -T[:, 0]]
 rum = np.unwrap(np.arctan2(T[:, 0], T[:, 1])); dr = (np.roll(rum, -1) - np.roll(rum, 1) + np.pi) % (2 * np.pi) - np.pi; K = gaussian_filter1d(dr / (2 * PASO), 1.5, mode='wrap')
-arb0 = cKDTree(np.array(C['eje'])[:, :2]); cual = arb0.query(P)[1]; nombre = [C['tramos'][i]['calle'] for i in cual]
+arb0 = cKDTree(np.array(EJE)); cual = arb0.query(P)[1]; nombre = [NOMBRES[i] for i in cual]
 y = cota(P[:, 0], P[:, 1]); y = gaussian_filter1d(y, 7, mode='wrap')
 for _ in range(300):
     d = np.roll(y, -1) - y; ex = d - np.clip(d, -.11 * PASO, .11 * PASO)
@@ -189,7 +212,7 @@ ti = np.choose(A[:, 5].astype(int), [1, 0, 2, 1]); es = np.choose(ti, [.72, 1.0,
 guarda('arboles', ar); vacio = np.zeros((0, 6), '<f4')
 for n in ('matas', 'rocas', 'hierba'): guarda(n, vacio)
 json.dump({'nombre': 'Moguer', 'iglesia': [float(IGC[0] + IGD[0]), IG['suelo'], float(IGC[1] + IGD[1]), IG['giro'], IG['escala'] * .88, *IG['centro_modelo']], 'huella_iglesia': IGH, 'lado': LADO, 'celdas': N, 'lejos_lado': LEJOS, 'lejos_celdas': NL, 'largo': round(LARGO, 2), 'paso': PASO, 'calles': [[k, nombre[k]] for k in range(M) if k == 0 or nombre[k] != nombre[k - 1]],
-           'puntos': [[round(float(c), 3) for c in (P[k, 0], y[k], P[k, 1], semi[k], K[k] * 1000, 0, float(tipo[k] == 1))] for k in range(M)], 'huecos': [[round(float(DI[k]), 2), round(float(DD[k]), 2)] for k in range(M)]}, open(f'{sal}/tramo.json', 'w'), separators=(',', ':'))
+           'puntos': [[round(float(c), 3) for c in (P[k, 0], y[k], P[k, 1], semi[k], K[k] * 1000, 0, float(tipo[k] == 1))] for k in range(M)], 'huecos': [[round(float(DI[k]), 2), round(float(DD[k]), 2), *(round(float(bord[k] * (1 - ss(8, 11, dl[k]))), 3) for dl in (DI, DD))] for k in range(M)]}, open(f'{sal}/tramo.json', 'w'), separators=(',', ':'))
 print('  árboles', len(ar), 'peso total', round(sum(os.path.getsize(f'{sal}/{f}') for f in os.listdir(sal)) / 1e6, 1), 'MB')
 if len(sys.argv) > 3:
     im = Image.fromarray(np.where(OCU, 200, 255).astype(np.uint8)).convert('RGB'); d = ImageDraw.Draw(im); w = lambda p: ((p[0] + LADO / 2) / R, (p[1] + LADO / 2) / R)

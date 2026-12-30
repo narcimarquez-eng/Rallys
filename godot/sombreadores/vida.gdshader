@@ -13,6 +13,8 @@ uniform float fps = 12.0;
 uniform vec2 quieto; // primera fila y número de cuadros
 uniform vec2 alegre[3];
 uniform vec3 coche = vec3(0.0, -999.0, 0.0);
+uniform vec2 coche_z = vec2(0.0, 1.0);
+uniform bool pueblo = false; // COLOR de cada persona: hacia dónde tiene la pared (x, z), cuánto puede echarse atrás y cuánto a los lados
 varying vec3 color;
 // personas  · INSTANCE_CUSTOM: azar, qué hace al animar (0…2), ganas (0: no anima), azar 2
 // animales  · INSTANCE_CUSTOM: fila en el movimiento A, fila en el B, mezcla, tono
@@ -49,8 +51,15 @@ void vertex() {
 		yo += clamp(hacia, -1.25, 1.25) * smoothstep(3.0, 1.9, abs(hacia)) * smoothstep(80.0, 45.0, d);
 		float s = sin(yo), k = cos(yo); p = vec3(k * p.x + s * p.z, p.y, -s * p.x + k * p.z); n = vec3(k * n.x + s * n.z, n.y, -s * n.x + k * n.z);
 		// y se aparta: por dentro de siete metros se echa atrás, y a menos de tres no llega nadie
-		float dd = max(length(r), 0.01); if (abs(o.y - coche.y) < 5.0 && dd < 7.0) { o.xz = coche.xz + r / dd * mix(3.4, 7.0, dd / 7.0); }
-		o.y = alt((o.xz / lado + 0.5) * celdas);
+		float dd = max(length(r), 0.01); if (abs(o.y - coche.y) < 5.0 && dd < 7.0) {
+			vec2 va = r / dd * (mix(3.4, 7.0, dd / 7.0) - dd);
+			if (pueblo) { // …hasta donde le deje la pared: se pega a ella en vez de atravesarla
+				vec2 f = COLOR.xy, u = vec2(f.y, -f.x), antes = o.xz; o.xz += f * clamp(dot(va, f), 0.0, COLOR.z) + u * clamp(dot(va, u), -COLOR.w, COLOR.w);
+				o.y += alt((o.xz / lado + 0.5) * celdas) - alt((antes / lado + 0.5) * celdas);
+				vec2 e = o.xz - coche.xz; e = abs(vec2(dot(e, coche_z), dot(e, vec2(coche_z.y, -coche_z.x)))); esc *= smoothstep(0.0, 0.35, max(e.x - 2.4, e.y - 1.0)); // si el coche sube a la acera, que no lo pise
+			} else o.xz += va;
+		}
+		if (!pueblo) o.y = alt((o.xz / lado + 0.5) * celdas);
 		VERTEX = o + p * esc; NORMAL = normalize(n); color = vec3(1.0);
 	} else {
 		pose(CUSTOM0, q.x, 1.0 - q.z, a, b, c); if (q.z > 0.0) pose(CUSTOM0, q.y, q.z, a, b, c);

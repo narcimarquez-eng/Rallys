@@ -276,7 +276,8 @@ func cambiar_coche(paso: int) -> void:
 	_lee_record(); _cfg.set_value("opciones", "coche", cual); _cfg.save(GUARDADO)
 
 # Un récord por tramo y coche, y aparte los de lluvia, que resbala (el del WRC conserva el sitio que tenía cuando era el único)
-func _seccion() -> String: return (cual_tramo if cual == "rally_wrc" else cual_tramo + "_" + cual) + ("_lluvia" if que_tiempo == "lluvia" else "")
+## Bajo qué nombre se guarda el récord (si un tramo cambia de recorrido, sube su «trazado» y se empieza de cero)
+func _seccion() -> String: var t: String = cual_tramo + str(Tramo.PISTAS[cual_tramo].get("trazado", "")); return (t if cual == "rally_wrc" else t + "_" + cual) + ("_lluvia" if que_tiempo == "lluvia" else "")
 func _lee_record() -> void: record = _cfg.get_value(_seccion(), "vuelta", 0.0); parciales_rec = _cfg.get_value(_seccion(), "parciales", [])
 
 func _fondo(margen: int) -> StyleBoxFlat:

@@ -38,7 +38,7 @@ func _pon(n: String, i: int, lado: int, fuera: float, giro := 0.0) -> void:
 	if tramo.pueblo: # entre casas: se arrima a la pared, y si no cabe no se pone
 		fuera = minf(fuera, tramo.margen(i, lado) - (0.4 if n != "bala" else 0.65))
 		if fuera < (0.3 if n != "cono" else 0.1): return
-	var r := tramo.rumbo(i); var x := Vector3.UP.cross(r).normalized(); var p := tramo.punto(i) + x * lado * (tramo.semianchos[posmod(i, tramo.n())] + fuera); p.y = tramo.altura(p.x, p.z)
+	var r := tramo.rumbo(i); var x := Vector3.UP.cross(r).normalized(); var p := tramo.punto(i) + x * lado * (tramo.semianchos[posmod(i, tramo.n())] + fuera); p.y = tramo.pie(p, i)
 	if tramo.pueblo and tramo.pueblo.toca(p.x, p.z, 0.2): return
 	var t := _tipo(n); var malla: Mesh = _mallas[n]; var bb := malla.get_aabb()
 	var c := RigidBody3D.new(); c.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; c.freeze = true; c.collision_layer = 0; c.collision_mask = 0
@@ -65,6 +65,7 @@ func _colocar() -> void:
 	var ma := MeshInstance3D.new(); ma.mesh = _mallas.arco; ma.visibility_range_end = 700.0; arco.add_child(ma)
 	for x in [-6.6, 6.6]:
 		for f in [_forma(Vector3(0.45, 6.4, 0.45), Vector3(x, 3.2, 0)), _forma(Vector3(1.1, 0.5, 1.8), Vector3(x, 0.2, 0))]: var c := CollisionShape3D.new(); c.shape = f[0]; c.position = f[1]; arco.add_child(c)
+		if tramo.pueblo: var pata := arco.transform * Vector3(x, 0, 0); var ex := arco.basis.x * 0.6; tramo.pueblo._apunta(Vector2(pata.x + ex.x, pata.z + ex.z), Vector2(pata.x - ex.x, pata.z - ex.z)); tramo.pueblo._apunta(Vector2(pata.x - ex.x, pata.z - ex.z), Vector2(pata.x + ex.x, pata.z + ex.z)) # y el público, que lo sepa
 	# zona de salida: vallas con lonas, banderolas y conos
 	for k in 7:
 		for l in [1, -1]: _pon("valla_%d" % ((k + (2 if l > 0 else 0)) % 4 + 1), -8 + k * 2 if k < 4 else k * 2 - 4, l, 3.4 if absi(k - 3) > 1 else 3.1, -l * PI / 2)

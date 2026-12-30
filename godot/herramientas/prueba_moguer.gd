@@ -20,14 +20,18 @@ func _initialize() -> void:
 		if not c.is_empty(): paredes.append(i)
 	_comprueba("toda la calzada es calle", sin_calle == 0, "%d puntos de %d sin ella" % [sin_calle, n * 21]); _comprueba("sin escalones en la calzada", salto < 0.07, "el mayor, %.2f m en el punto %d" % [salto, donde])
 	_comprueba("nada fijo dentro de la calzada", paredes.is_empty(), str(paredes.slice(0, 12)))
-	var v: Node = t.vida; var dentro := 0; var en_casa := 0; var gente := 0; var bola := PhysicsShapeQueryParameters3D.new(); var s := SphereShape3D.new(); s.radius = 0.12; bola.shape = s; bola.collision_mask = 2
-	for m in v.get_children():
-		if not (m is MultiMeshInstance3D and m.multimesh.use_custom_data): continue
-		for i in m.multimesh.instance_count:
-			var p: Vector3 = m.position + m.multimesh.get_instance_transform(i).origin; var j: int = t.cercano(p); gente += 1
-			if Vector2(p.x - t.punto(j).x, p.z - t.punto(j).z).length() < t.semianchos[j] + 0.2: dentro += 1
-			bola.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP); if not e.intersect_shape(bola, 1).is_empty(): en_casa += 1
+	var v: Node = t.vida; var dentro := 0; var en_casa := 0; var gente := 0; var hundidos := 0; var peor := 0.0; var atraviesan := 0; var bola := PhysicsShapeQueryParameters3D.new(); var s := SphereShape3D.new(); s.radius = 0.12; bola.shape = s; bola.collision_mask = 2
+	for g in v.gentes:
+		var p: Vector3 = g[0]; var si: Color = g[1]; var j: int = t.cercano(p); gente += 1
+		if Vector2(p.x - t.punto(j).x, p.z - t.punto(j).z).length() < t.semianchos[j] + 0.2: dentro += 1
+		bola.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP); if not e.intersect_shape(bola, 1).is_empty(): en_casa += 1; print("  en casa: punto ", j, " ", p)
+		var h := e.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.9, p - Vector3.UP, 1)); var dif: float = absf(h.position.y - p.y) if h else 9.0; peor = maxf(peor, dif); hundidos += int(dif > 0.06)
+		if dif > 0.06: print("  pie ", j, " dif ", snappedf(p.y - h.position.y, 0.01) if h else 9.0, " lat ", snappedf(Vector2(p.x - t.punto(j).x, p.z - t.punto(j).z).length() - t.semianchos[j], 0.01), " curva ", snappedf(t.curvas[j], 0.01), " hueco ", t.huecos[j])
+		var f := Vector3(si.r, 0, si.g); var u := Vector3(si.g, 0, -si.r) # apartándose todo lo que puede, en las cinco direcciones
+		for q in [f * si.b, u * si.a, u * -si.a, f * si.b + u * si.a, f * si.b - u * si.a]:
+			bola.transform = Transform3D(Basis.IDENTITY, p + q + Vector3.UP); if not e.intersect_shape(bola, 1).is_empty(): atraviesan += 1; break
 	_comprueba("hay público", v.personas > 200, "%d" % v.personas); _comprueba("nadie en la calzada", dentro == 0, str(dentro)); _comprueba("nadie metido en una pared", en_casa == 0, str(en_casa))
+	_comprueba("todos con los pies en la acera", hundidos == 0, "%d mal; el peor, %.2f m" % [hundidos, peor]); _comprueba("nadie atraviesa una pared al apartarse", atraviesan == 0, str(atraviesan))
 	var mal := 0; var tapan := 0
 	for q in t.circuito.piezas:
 		var p: Vector3 = q.sitio.origin; var j: int = t.cercano(p); bola.transform = Transform3D(Basis.IDENTITY, p + Vector3.UP); if not e.intersect_shape(bola, 1).is_empty(): mal += 1

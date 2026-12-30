@@ -19,7 +19,7 @@ const PISTAS := {
 	"canon": {"nombre": "Cañón Rojo", "firme": "arena y piedra", "suelo": "canon", "atlas": "atlas_canon", "arboles": [["quiver_tree_01", Color.WHITE], ["quiver_tree_02", Color.WHITE], ["dead_quiver_trunk", Color.WHITE]], "foto": 9.0, "matas": ["shrub_03"], "tinte_matas": Color(1.7, 1.45, 0.95),
 		"rocas": ["namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_05"], "tinte_rocas": Color(2.0, 1.36, 1.0), "hierba": 0.13, "flores": 0.25, "fauna": ["goat", "mouflon", "alpine-ibex"],
 		"polvo": {"tierra": Color(0.72, 0.42, 0.26), "grava": Color(0.74, 0.56, 0.38), "cuneta": Color(0.62, 0.34, 0.2), "hierba": Color(0.66, 0.42, 0.26)}},
-	"moguer": {"nombre": "Moguer", "firme": "asfalto, losas y adoquín", "pueblo": true, "suelo": "moguer", "atlas": "atlas_moguer", "arboles": [["palmera_datilera", Color(1.0, 1.0, 0.85)], ["tree_small_02", Color(0.40, 0.62, 0.30)], ["pino_pinonero", Color(1.0, 1.0, 0.88)]], "foto": 15.0, "matas": [], "tinte_matas": Color.WHITE,
+	"moguer": {"nombre": "Moguer", "trazado": 2, "firme": "asfalto, losas y adoquín", "pueblo": true, "suelo": "moguer", "atlas": "atlas_moguer", "arboles": [["palmera_datilera", Color(1.0, 1.0, 0.85)], ["tree_small_02", Color(0.40, 0.62, 0.30)], ["pino_pinonero", Color(1.0, 1.0, 0.88)]], "foto": 15.0, "matas": [], "tinte_matas": Color.WHITE,
 		"rocas": [], "tinte_rocas": Color.WHITE, "hierba": 0.0, "flores": 0.0, "fauna": [], "polvo": {"hierba": Color(0.62, 0.5, 0.36)}},
 }
 const TROZO := 64 # celdas por trozo de terreno
@@ -35,7 +35,7 @@ var curvas := PackedFloat32Array()   # 1/m, + a la izquierda
 var peraltes := PackedFloat32Array()
 var firmes := PackedFloat32Array()
 var alta := false
-var huecos := [] # en un pueblo: metros libres a izquierda y derecha del eje, hasta la primera casa
+var huecos := [] # en un pueblo: metros libres a izquierda y derecha del eje, hasta la primera casa, y alto de la acera a cada lado
 var pueblo: Pueblo
 var _alza := 0.0 # lo que la calle va por encima del terreno
 var hierba: Hierba
@@ -100,6 +100,11 @@ func n() -> int: return puntos.size()
 func indice(s: float) -> int: return posmod(int(s / largo * n()), n())
 ## En un pueblo, metros del borde de la calzada a la pared más cercana de ese lado (1 izquierda, −1 derecha), mirando también los puntos vecinos
 func margen(i: int, l: int) -> float: return range(i - 2, i + 3).reduce(func(m, k): return minf(m, huecos[posmod(k, n())][0 if l > 0 else 1] - semianchos[posmod(k, n())]), 99.0)
+## Dónde se pisa de verdad junto al punto i: en un pueblo, encima de la acera
+func pie(p: Vector3, i: int) -> float:
+	if not pueblo: return altura(p.x, p.z)
+	var r := rumbo(i); var d := p - punto(i); var a := clampf(d.dot(r) / paso(), -1.0, 1.0); var l := d.dot(Vector3.UP.cross(r).normalized())
+	return lerpf(punto(i).y, punto(i + (1 if a > 0.0 else -1)).y, absf(a)) + (lerpf(huecos[posmod(i, n())][2 if l > 0.0 else 3], huecos[posmod(i + (1 if a > 0.0 else -1), n())][2 if l > 0.0 else 3], absf(a)) + 0.005 if absf(l) > semianchos[posmod(i, n())] else 0.0)
 func paso() -> float: return largo / n()
 func punto(i: int) -> Vector3: return puntos[posmod(i, n())]
 func rumbo(i: int) -> Vector3: return (punto(i + 1) - punto(i - 1)).normalized()

@@ -10,9 +10,7 @@ func _initialize() -> void:
 	var v: Node = t.vida; print("personas=%d grupos=%d rebaños=%d aves=%d manchas=%d" % [v.personas, v._grupos.size(), v._rebanos.size(), v._rapaces.size(), v._manchas.size()])
 	_comprueba("hay público, rebaños y flores", v.personas > 120 and v._rebanos.size() >= 6 and v._manchas.size() > 100)
 	var cerca := INF; var dentro := 0
-	for n in v.get_children():
-		if not (n is MultiMeshInstance3D and n.multimesh.use_custom_data and n.material_override.get_shader_parameter("persona")): continue
-		for i in n.multimesh.instance_count: var p: Vector3 = n.position + n.multimesh.get_instance_transform(i).origin; var j: int = t.cercano(p); var b: float = (Vector2(p.x, p.z) - Vector2(t.punto(j).x, t.punto(j).z)).length() - t.semianchos[j]; cerca = minf(cerca, b); dentro += 1 if b < 1.5 else 0
+	for g in v.gentes: var p: Vector3 = g[0]; var j: int = t.cercano(p); var b: float = (Vector2(p.x, p.z) - Vector2(t.punto(j).x, t.punto(j).z)).length() - t.semianchos[j]; cerca = minf(cerca, b); dentro += 1 if b < 1.5 else 0
 	_comprueba("nadie en la pista", dentro == 0, "el más próximo, a %.1f m del borde" % cerca)
 	var minimo := INF; var huyen := 0; var pistas := 0; var bichos := 0; var malo := 0
 	for r in v._rebanos: # el coche pasa por la carretera a 100 km/h junto a cada rebaño
