@@ -1,0 +1,31 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://bmr2i6u780jfr"
+path.s3tc="res://.godot/imported/suelo_color_2048.webp-1fb3a307a2966f216b320ba7251119fd.s3tc.ctexarray"
+path.etc2="res://.godot/imported/suelo_color_2048.webp-1fb3a307a2966f216b320ba7251119fd.etc2.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://recursos/terreno/suelo_color_2048.webp"
+dest_files=["res://.godot/imported/suelo_color_2048.webp-1fb3a307a2966f216b320ba7251119fd.s3tc.ctexarray", "res://.godot/imported/suelo_color_2048.webp-1fb3a307a2966f216b320ba7251119fd.etc2.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=false
+compress/high_quality_mode=0
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=1
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=1
+slices/vertical=6

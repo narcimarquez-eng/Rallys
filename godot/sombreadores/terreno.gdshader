@@ -1,0 +1,91 @@
+shader_type spatial;
+render_mode cull_back, diffuse_burley;
+// Terreno: una malla plana repetida por trozos que el vértice levanta con el mapa de alturas; la carretera se dibuja
+// con la distancia a su eje (mapa.r), así que su borde sale nítido aunque el mapa sea de 1,5 m por texel.
+uniform highp sampler2D alturas : filter_nearest, repeat_disable;
+uniform sampler2D normales : filter_linear, repeat_disable, hint_default_white;
+uniform sampler2D mapa : filter_linear, repeat_disable;
+uniform sampler2DArray suelo_color : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray suelo_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float lado = 1536.0;
+uniform float celdas = 1024.0;
+uniform bool lejano = false;
+uniform bool detalle = true;
+varying vec3 mundo;
+varying float dist_cam;
+
+float alt(vec2 p) { // p en celdas
+	vec2 q = clamp(p, vec2(0.0), vec2(celdas));
+	ivec2 i = ivec2(min(floor(q), vec2(celdas - 1.0))); vec2 f = q - vec2(i);
+	float a = texelFetch(alturas, i, 0).r, b = texelFetch(alturas, i + ivec2(1, 0), 0).r;
+	float c = texelFetch(alturas, i + ivec2(0, 1), 0).r, d = texelFetch(alturas, i + ivec2(1, 1), 0).r;
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 1.0)).xyz;
+	float y = alt((w.xz / lado + 0.5) * celdas);
+	VERTEX.y = y + VERTEX.y; // (y < 0 en los faldones que tapan las juntas entre niveles de detalle)
+	mundo = vec3(w.x, y, w.z);
+	NORMAL = vec3(0.0, 1.0, 0.0);
+	dist_cam = distance(CAMERA_POSITION_WORLD, mundo);
+}
+float azar(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+float ruido(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(azar(i), azar(i + vec2(1, 0)), f.x), mix(azar(i + vec2(0, 1)), azar(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 uv = (mundo.xz / lado * celdas + celdas * 0.5 + 0.5) / (celdas + 1.0);
+	vec4 nm = texture(normales, uv);
+	vec3 n = vec3(nm.r * 2.0 - 1.0, 0.0, nm.g * 2.0 - 1.0); n.y = sqrt(max(0.05, 1.0 - dot(n, n))); n = normalize(n);
+	float pend = nm.a * 2.0, macro = ruido(mundo.xz * 0.021), medio = ruido(mundo.xz * 0.16);
+	vec4 m = lejano ? vec4(1.0, 0.18, 0.0, smoothstep(0.35, 0.6, ruido(mundo.xz * 0.006))) : texture(mapa, uv);
+	// pesos: 0 hierba, 1 hierba seca, 2 roca, 3 tierra, 4 grava, 5 cuneta y suelo de bosque
+	float roca = smoothstep(0.62, 0.95, pend + (medio - 0.5) * 0.35);
+	float seca = smoothstep(0.35, 0.75, macro * 0.7 + medio * 0.3);
+	float w0 = (1.0 - seca) * 0.75, w1 = seca * 0.8 + 0.25, w5 = m.a * 0.75, w3 = 0.0, w4 = 0.0;
+	w0 *= 1.0 - w5; w1 *= 1.0 - w5;
+	float lat = abs(m.r * 255.0 - 127.5) / 10.0, semi = m.g * 12.75, borde = lat - semi;
+	float pista = 0.0, rodera = 0.0;
+	if (!lejano) {
+		float irreg = (ruido(mundo.xz * 0.9) - 0.5) * 1.3 + (ruido(mundo.xz * 3.1) - 0.5) * 0.5;
+		pista = 1.0 - smoothstep(-0.35, 0.35, borde + irreg);
+		float orilla = 1.0 - smoothstep(0.6, 2.6, borde + irreg);
+		w5 = mix(w5, 1.0, orilla * 0.85); w0 *= 1.0 - orilla * 0.85; w1 *= 1.0 - orilla * 0.85;
+		roca *= 1.0 - max(pista, orilla * 0.5);
+		float g = smoothstep(0.35, 0.65, m.b);
+		w3 = pista * (1.0 - g); w4 = pista * g; w0 *= 1.0 - pista; w1 *= 1.0 - pista; w5 *= 1.0 - pista;
+		rodera = (exp(-pow((lat - 0.85 + (medio - 0.5) * 0.5) / 0.38, 2.0)) + 0.35 * exp(-pow((lat - 2.1) / 0.4, 2.0))) * pista;
+	}
+	w0 *= 1.0 - roca; w1 *= 1.0 - roca; w5 *= 1.0 - roca;
+	float peso[6] = {w0, w1, roca, w3, w4, w5};
+	const float esc[6] = {0.22, 0.25, 0.10, 0.30, 0.34, 0.28};
+	vec3 color = vec3(0.0); vec4 nr = vec4(0.0); float tot = 0.0;
+	float k = lejano ? 0.12 : 1.0;
+	for (int i = 0; i < 6; i++) {
+		if (peso[i] < 0.02) continue;
+		vec2 p = mundo.xz;
+		if (i == 2) p = abs(n.x) > abs(n.z) ? mundo.zy : mundo.xy; // la roca, proyectada de lado
+		p *= esc[i] * k;
+		vec4 c = texture(suelo_color, vec3(p, float(i)));
+		vec4 q = texture(suelo_normal, vec3(p, float(i)));
+		if (detalle) { // segunda escala, para que no se vea la repetición
+			float f = smoothstep(12.0, 60.0, dist_cam) * 0.65;
+			c = mix(c, texture(suelo_color, vec3(p.yx * 0.173, float(i))), f);
+		}
+		float w = peso[i] * (0.15 + c.a); w *= w;
+		color += c.rgb * w; nr += q * w; tot += w;
+	}
+	color /= tot; nr /= tot;
+	color *= mix(0.78, 1.18, ruido(mundo.xz * 0.045 + 7.0)) * mix(0.9, 1.1, medio);
+	color = mix(color, color * vec3(1.12, 1.02, 0.80), (w0 + w1) * 0.7);
+	color *= 1.0 - rodera * 0.24; // roderas: tierra apretada, más oscura y algo más lisa
+	color = mix(color, color * 1.14, pista * (1.0 - rodera) * 0.6);
+	vec2 nt = (nr.rg * 2.0 - 1.0) * (1.0 - smoothstep(40.0, 160.0, dist_cam)) * (1.0 - rodera * 0.4);
+	vec3 nw = normalize(n + vec3(nt.x, 0.0, -nt.y) * 0.9);
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	ALBEDO = color;
+	ROUGHNESS = clamp(nr.b + 0.08, 0.5, 1.0);
+	SPECULAR = 0.25;
+	AO = nm.b * mix(1.0, nr.a, 0.8); AO_LIGHT_AFFECT = 0.25;
+}

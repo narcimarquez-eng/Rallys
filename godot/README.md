@@ -1,0 +1,50 @@
+# Rallys en Godot 4.8
+
+Versión de Rallys para **Android y PC**, aparte del juego web. Un tramo de montaña cerrado de 5,3 km (**Puerto del
+Pinsapar**: tierra y grava, horquillas, cinco cambios de rasante) con el **Rally WRC** de Hacer coches.
+
+## Abrirlo
+Con [Godot 4.8](https://godotengine.org/download) (la versión normal, sin .NET): **Importar** → `godot/project.godot` → **F5**.
+La primera vez tarda un poco, mientras importa las texturas.
+
+| | Teclado | Mando | Móvil |
+|---|---|---|---|
+| Acelerar / frenar y marcha atrás | W ↑ / S ↓ | RT / LT | GAS / FRENO |
+| Girar | A D ← → | stick izquierdo o cruceta | ◀ ▶ |
+| Freno de mano | Espacio | A o B | MANO |
+| Cámara (persecución · capó · cabina) | C | Y | CÁM |
+| Volver a la pista | R | X | ↺ |
+| Pausa · sonido · pantalla completa | Esc / P · M · F | Start | II |
+
+En el menú: vueltas (1, 3 o 5), ayudas (altas, medias o no), gráficos (medios, por defecto en móvil; altos, en PC) y una
+demostración con el piloto automático. Los récords, con sus parciales, se guardan en el dispositivo.
+
+## Cómo está hecho
+- `guiones/coche.gd`: la física. Suspensión por rayos en cada rueda, neumáticos con caída de agarre y círculo de
+  fricción, cambio automático y ayudas. Usa los datos y los agarres por superficie del juego web.
+- `guiones/tramo.gd`: terreno, choques, vegetación y señales. `sombreadores/terreno.gdshader` levanta el terreno con el
+  mapa de alturas y pinta la carretera según la distancia a su eje.
+- `guiones/principal.gd`: carrera, menús y ambiente. `marcador.gd`, `tactil.gd`, `camara.gd`, `efectos.gd`, `sonido.gd`
+  y `piloto.gd`, lo que dicen sus nombres.
+- `herramientas/` (Godot no la importa), lo que genera los recursos:
+  - `generar_tramo.py`: el tramo entero. **Para otra pista**, cambia `VERTICES`, `SALTOS`, `FIRMES` y `monte()`.
+  - `texturas.py`: baja las texturas y el cielo de Poly Haven y los empaqueta.
+  - `preparar_modelos.mjs`: aligera el coche, los árboles y las plantas (con gltf-transform).
+  - `sonidos.py`: sintetiza los sonidos.
+  - `guiones/hacer_fotos.tscn` (se abre con Godot) hace las fotos de los árboles lejanos y las matas de hierba.
+
+## Pruebas
+```bash
+# una vuelta con el piloto automático (falla si hay que recolocarlo); --ayudas=altas|medias|no
+godot --headless --path . --fixed-fps 60 --audio-driver Dummy -- --media --prueba --ayudas=no
+# menú, mandos táctiles, vuelco, pausa, controles y récord
+godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_mandos.gd
+```
+
+## Exportar
+`export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) y **Windows**. Hacen falta las
+plantillas de exportación de Godot 4.8 y, para Android, el SDK y una clave de firma.
+
+## Créditos
+Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos, arbustos y hierba: [Poly Haven](https://polyhaven.com), CC0.
+Coche: Hacer coches. Árboles: Mundos-.
