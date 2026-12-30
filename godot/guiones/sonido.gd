@@ -24,12 +24,12 @@ func _process(dt: float) -> void:
 	for r in coche.ruedas:
 		if r.suelo: d += r.desliza * 0.25; s += Tramo.SUELOS[r.tipo].sonido * 0.25
 	var ac := coche.freno if coche.atras else coche.gas
-	_p.motor.pitch_scale = clampf(coche.rpm / 3000.0, 0.28, 2.6)
-	_vol("motor", (0.32 + 0.42 * ac) if activo else 0.0, dt)
+	_p.motor.pitch_scale = clampf(coche.rpm / 3000.0 * coche.tono, 0.2, 3.6)
+	_vol("motor", (0.32 + 0.42 * ac) * (0.55 if coche.tono > 1.3 else 1.0) if activo else 0.0, dt)
 	_vol("grava", s * clampf(v / 32.0, 0.0, 1.0) * 0.6 if activo else 0.0, dt); _p.grava.pitch_scale = 0.75 + clampf(v / 60.0, 0.0, 0.6)
 	_vol("derrape", clampf(d * 0.6, 0.0, 0.5) if activo else 0.0, dt)
 	_vol("viento", clampf((v - 8.0) / 45.0, 0.0, 1.0) * 0.35 if activo else 0.0, dt)
-	if _gas_ant > 0.7 and ac < 0.3 and coche.rpm > 4800.0: toca("valvula", -14.0)
+	if _gas_ant > 0.7 and ac < 0.3 and coche.rpm > 4800.0 and coche.tono == 1.0: toca("valvula", -14.0)
 	_gas_ant = lerpf(_gas_ant, ac, minf(1.0, dt * 12.0))
 	if coche.golpe > 0.35 and not _p.golpe.playing: toca("golpe", linear_to_db(coche.golpe) - 3.0)
 

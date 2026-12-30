@@ -31,6 +31,12 @@ func _corre() -> void:
 	ver("con los tres controles y la meta, termina", j.estado == j.FIN); var c := ConfigFile.new(); c.load("user://rallys.cfg"); ver("récord guardado (%s)" % c.get_value("pinsapar", "vuelta", 0.0), c.get_value("pinsapar", "vuelta", 0.0) > 0.0 and c.get_value("pinsapar", "parciales", []).size() == 4)
 	for m in 3: j._accion("camara"); await cuadros(5)
 	j.menu(); await cuadros(5)
+	var rec: float = j.record; var ids := Coche.fichas().keys(); var mal := []
+	for k in ids.size(): # los 18 desde el menú: montan 4 ruedas y se quedan apoyados y quietos
+		j.cambiar_coche(1); await cuadros(50); var co: Coche = j.coche
+		if co.id != ids[(k + 1) % ids.size()] or co.ruedas.size() != 4 or co.en_suelo != 4 or co.linear_velocity.length() > 0.15 or co.global_transform.basis.y.y < 0.95: mal.append("%s (suelo %d, %.2f m/s)" % [co.id, co.en_suelo, co.linear_velocity.length()])
+		if k == 0: ver("cada coche tiene su récord", j.record == 0.0)
+	ver("los %d coches se montan y se apoyan %s" % [ids.size(), mal], mal.is_empty()); ver("al volver al WRC vuelve su récord", j.cual == "rally_wrc" and j.record == rec and rec > 0.0)
 	if guardado.size(): var f := FileAccess.open("user://rallys.cfg", FileAccess.WRITE); f.store_buffer(guardado); f.close()
 	else: DirAccess.remove_absolute("user://rallys.cfg")
 	print("TOTAL fallos: ", fallos); quit(fallos)

@@ -14,7 +14,11 @@ const ATRAS := 3.2
 const RALENTI := 900.0
 const CORTE := 7400.0
 
-# WRC (coches/indice.json del juego web)
+const CARPETA := "res://recursos/coches/"
+const DE_SERIE := {"masa": 1230.0, "potencia": 280.0, "reparto": 0.5, "recorrido": 0.18, "tope": 0.12, "alto_cdg": 0.48, "amortiguacion": 0.36,
+	"frenada": 1.0, "reparto_freno": 0.64, "agarre_suelto": 1.0, "giro_max": 0.6, "aire": 0.9, "tono": 1.0}
+
+# Conducción (recursos/coches/fichas.json)
 var masa := 1230.0
 var potencia := 280.0 # kW
 var reparto := 0.5
@@ -22,15 +26,23 @@ var recorrido := 0.21
 var tope := 0.15
 var alto_cdg := 0.46
 var amortiguacion := 0.36
-var frenada := 1.12
+var frenada := 1.0
 var reparto_freno := 0.64
-var agarre_suelto := 1.08
+var agarre_suelto := 1.0
 var giro_max := 0.6
 var aire := 0.9
+var tono := 1.0 # del motor: los eléctricos silban y el camión ronca
+# Medidas (medidas.json, las saca herramientas/exportar_coches.cjs)
 var radio := 0.339
-var ejes := 1.3        # del centro a cada eje
+var ejes := 1.3        # media batalla
 var via := 0.88        # del centro al apoyo de cada rueda
-var x_rueda := 0.9837  # dónde va el modelo de la rueda
+var largo := 4.1
+var alto := 1.5
+var ojo_capo := Vector3(0, 1.5, 0.72)
+var ojo_cabina := Vector3.INF # sin volante modelado no hay vista de cabina
+
+static var _fichas := {}
+var id := ""
 
 var ayudas := "altas"
 var tramo: Tramo
@@ -54,37 +66,71 @@ var _cambio := 0.0
 var _k := 0.0
 var _c := 0.0
 var _iz := 0.0
-var _pilotos: Array[StandardMaterial3D] = []
+var _pilotos: Array[BaseMaterial3D] = []
+var _extra: Array[Dictionary] = []
 var _v_ant := Vector3.ZERO
 
+static func fichas() -> Dictionary:
+	if _fichas.is_empty(): _fichas = JSON.parse_string(FileAccess.get_file_as_string(CARPETA + "fichas.json"))
+	return _fichas
+
 func _ready() -> void:
-	mass = masa; center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, alto_cdg, 0.05)
+	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	collision_layer = 4; collision_mask = 3; can_sleep = false; continuous_cd = true; linear_damp = 0.0; angular_damp = 0.05
 	var fis := PhysicsMaterial.new(); fis.friction = 0.25; fis.bounce = 0.05; physics_material_override = fis
-	inertia = Vector3(masa * 2.0, masa * 2.05, masa * 0.62) # cabeceo, guiñada y balanceo
-	_iz = inertia.y
-	for d in [[Vector3(1.75, 0.5, 3.7), Vector3(0, 0.62, 0)], [Vector3(1.4, 0.5, 1.9), Vector3(0, 1.15, -0.35)]]:
+	if id == "": montar("rally_wrc")
+
+## Monta el coche «cual»: ficha de conducción, colisión, carrocería y ruedas. Se puede llamar para cambiarlo por otro.
+func montar(cual: String) -> void:
+	for h in get_children(): remove_child(h); h.queue_free()
+	ruedas = []; _pilotos = []; _extra = []; id = cual
+	var datos: Dictionary = DE_SERIE.merged(fichas()[id].datos, true)
+	for k in datos: set(k, datos[k])
+	var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CARPETA + id + "/medidas.json"))
+	var por := {}
+	for r in m.ruedas: por[r.id] = r
+	var zd: float = por.FL.z; var zt: float = (por.RL.z + por.R2L.z) / 2.0 if por.has("R2L") else por.RL.z # el camión apoya entre sus dos ejes traseros
+	ejes = (zd - zt) / 2.0; radio = por.RL.y; via = por.FL.x * 0.93; largo = m.max[2] - m.min[2]; alto = m.techo
+	mass = masa; center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, alto_cdg, (zd + zt) / 2.0 + 0.05)
+	var kl := pow(largo / 4.14, 2.0); inertia = Vector3(masa * 2.0 * kl, masa * 2.05 * kl, masa * 0.62 * pow(m.ancho / 1.95, 2.0) * pow(maxf(alto, 1.3) / 1.44, 1.0)) # cabeceo, guiñada y balanceo
+	_iz = inertia.y; _k = masa * G / 4.0 / recorrido; _c = 2.0 * amortiguacion * sqrt(_k * masa / 4.0)
+	# colisión: caja baja por encima de los bajos y otra para el habitáculo
+	var y0 := maxf(radio * 1.05, 0.36); var y1: float = maxf(m.cintura - 0.08, y0 + 0.35); var medio: float = (m.min[2] + m.max[2]) / 2.0; var zc: float = (m.cabina[0] + m.cabina[1]) / 2.0
+	for d in [[Vector3(m.ancho * 0.9, y1 - y0, largo * 0.9), Vector3(0, (y0 + y1) / 2.0, medio)], [Vector3(m.ancho * 0.72, maxf(alto - y1, 0.2), (m.cabina[1] - m.cabina[0]) * 0.8), Vector3(0, (y1 + alto) / 2.0, zc)]]:
 		var c := CollisionShape3D.new(); var f := BoxShape3D.new(); f.size = d[0]; c.shape = f; c.position = d[1]; add_child(c)
-	_k = masa * G / 4.0 / recorrido; _c = 2.0 * amortiguacion * sqrt(_k * masa / 4.0)
-	var cuerpo: Node3D = load("res://recursos/coches/wrc_cuerpo.glb").instantiate(); add_child(cuerpo)
-	_acabados(cuerpo)
-	for i in 4: # 0 del. izq., 1 del. der., 2 tras. izq., 3 tras. der.
-		var s := 1.0 if i % 2 == 0 else -1.0; var del := i < 2; var l := "i" if s > 0 else "d"
-		var eje := Node3D.new(); add_child(eje); eje.position = Vector3(s * x_rueda, radio, ejes if del else -ejes)
-		var pinza: Node3D = load("res://recursos/coches/wrc_pinza_%s.glb" % l).instantiate(); eje.add_child(pinza)
-		var r: Node3D = load("res://recursos/coches/wrc_rueda_%s.glb" % l).instantiate(); eje.add_child(r)
-		ruedas.append({"eje": eje, "malla": r, "local": Vector3(s * via, radio, ejes if del else -ejes), "del": del, "comp": 0.0, "ant": 0.0,
+	var cuerpo: Node3D = load(CARPETA + id + "/carroceria.glb").instantiate(); add_child(cuerpo); _acabados(cuerpo)
+	for cual_rueda in ["FL", "FR", "RL", "RR", "R2L", "R2R"]: # las cuatro primeras son las de la física; el resto solo se ven
+		if not por.has(cual_rueda): continue
+		var r: Dictionary = por[cual_rueda]; var del: bool = r.id[0] == "F"; var s := signf(r.x)
+		var eje := Node3D.new(); add_child(eje); eje.position = Vector3(r.x, r.y, r.z); eje.rotation.z = r.caida
+		var pinza := cuerpo.find_child("Pinza_" + r.id, true, false)
+		if pinza: # con su sitio en el coche, haya o no entrado ya en escena
+			var tp := Transform3D.IDENTITY; var n: Node = pinza
+			while n != cuerpo: tp = n.transform * tp; n = n.get_parent()
+			pinza.owner = null; pinza.get_parent().remove_child(pinza); eje.add_child(pinza); pinza.transform = eje.transform.affine_inverse() * cuerpo.transform * tp
+		var malla: Node3D = load("%s%s/%s.glb" % [CARPETA, id, r.malla]).instantiate(); eje.add_child(malla)
+		if ruedas.size() == 4: _extra.append({"eje": eje, "malla": malla, "y": r.y, "de": 2 if s > 0 else 3}); continue
+		ruedas.append({"eje": eje, "malla": malla, "y": r.y, "local": Vector3(s * via, radio, zd if del else zt), "del": del, "comp": recorrido, "ant": recorrido,
 			"suelo": false, "tipo": "tierra", "punto": Vector3.ZERO, "normal": Vector3.UP, "omega": 0.0, "desliza": 0.0, "fz": 0.0})
+	# cámaras: el capó, justo por encima de lo más alto que haya delante; la cabina, detrás del volante
+	var zv: float = minf(m.cabina[1], m.max[2] - 0.7); var techo_capo := 0.0
+	for p in m.perfil: if p[0] >= zv - 0.05: techo_capo = maxf(techo_capo, p[1])
+	ojo_capo = Vector3(0, techo_capo + 0.26, zv - 0.05)
+	ojo_cabina = Vector3(m.volante[0], m.volante[1] + 0.28, m.volante[2] - 0.38) if m.volante else Vector3.INF
+	reset_physics_interpolation()
 
 func _acabados(cuerpo: Node3D) -> void:
 	for m in cuerpo.find_children("*", "MeshInstance3D", true, false):
-		# dan sombra solo las piezas grandes (son 50 materiales: cada una se dibujaría otra vez por cada mapa de sombras)
-		if not (String(m.name).begins_with("BodyShell") or String(m.name) in ["RoofPanel", "RoofWrcGurney", "RallyPodCowl", "Underfloor"]): m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var opaca := true
 		for s in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(s) as BaseMaterial3D
 			if mat == null: continue
-			if mat.metallic > 0.6 and mat.clearcoat_enabled: mat.metallic = 0.35; mat.roughness = 0.3 # chapa: con tanto metal se ve negra a la sombra
-			if mat.emission_enabled and mat.emission.r > 0.8 and mat.emission.g < 0.15: _pilotos.append(mat)
+			var nom := mat.resource_name
+			if nom in ["pintura", "techo"]: # chapa: con mucho metal se ve negra a la sombra
+				mat.metallic = minf(mat.metallic, 0.35); mat.roughness = clampf(mat.roughness, 0.22, 0.5) if mat.roughness < 0.55 else mat.roughness
+			if nom.begins_with("pilotos"): _pilotos.append(mat)
+			if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or nom in ["faros", "pilotos", "intermitentes"]: opaca = false
+		if not opaca: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func colocar(t: Transform3D) -> void:
 	t.origin += t.basis.y * 0.03
@@ -216,9 +262,10 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	for r in ruedas:
 		var e: Node3D = r.eje; var baja: float = clampf(r.comp - recorrido, -recorrido, tope)
-		e.position.y = lerpf(e.position.y, radio + baja, minf(1.0, dt * 30.0))
+		e.position.y = lerpf(e.position.y, r.y + baja, minf(1.0, dt * 30.0))
 		if r.del: e.rotation.y = giro
 		r.malla.rotate_x(r.omega * dt)
+	for x in _extra: x.eje.position.y = ruedas[x.de].eje.position.y - ruedas[x.de].y + x.y; x.malla.rotate_x(ruedas[x.de].omega * dt)
 	var luz := 6.0 if (freno > 0.05 and not atras) or mano else 1.2
 	for m in _pilotos: m.emission_energy_multiplier = luz
 
