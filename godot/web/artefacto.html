@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rallys</title>
+<meta name="claude:search" content="Juego de rallys en 3D hecho con Godot. Se corre contra el crono en un tramo de montaña de 5,3 km de tierra y grava, con 18 coches para elegir, notas de copiloto, controles y récords. Teclado, mando o pantalla táctil. Recuerda a Colin McRae Rally.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;800&display=swap">
+<style>
+:root{color-scheme:dark;--azul:#1746c9;--amarillo:#ffd21f;--papel:#f7f4ec}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c1730;color:var(--papel);font:500 19px/1.35 "Saira Condensed","Arial Narrow",sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#canvas{position:fixed;inset:0;display:block;outline:none}
+#carga{position:fixed;inset:0;background:#0c1730 url(cartel.jpg) 42% 30%/cover;transition:opacity .8s;display:flex;align-items:flex-end}
+#carga.fuera{opacity:0;pointer-events:none}
+#pie{width:100%;background:var(--azul);border-top:10px solid var(--amarillo);padding:16px max(20px,5vw) 20px;display:flex;flex-wrap:wrap;gap:10px 40px;align-items:center;justify-content:space-between}
+h1{margin:0;font-weight:800;font-size:clamp(38px,7vw,60px);line-height:1}
+p{margin:0}
+#mando{width:min(100%,300px)}
+button{width:100%;min-height:56px;border:0;background:var(--amarillo);color:#0c1730;font:inherit;font-weight:800;font-size:24px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--papel);outline-offset:3px}
+#barra{height:12px;background:#ffffff40}#barra i{display:block;height:100%;width:0;background:var(--amarillo)}
+#texto{margin-top:6px;font-size:16px}
+[hidden]{display:none!important}
+#gira{font-weight:800}@media(orientation:landscape){#gira{display:none}}
+@media(max-height:480px) and (orientation:landscape){#pie{flex-wrap:nowrap;padding-block:10px;border-top-width:7px}h1{font-size:36px}#mando{width:230px;flex:none}button{min-height:48px}#texto{font-size:14px;margin-top:3px}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Rallys, juego de carreras"></canvas>
+<div id="carga"><div id="pie">
+  <div><h1>Rallys</h1><p>Puerto del Pinsapar: 5,3 km de tierra y grava contra el crono.</p><p id="gira">Gira el móvil: se juega en horizontal.</p></div>
+  <div id="mando"><button id="jugar">Jugar</button><div id="barra" hidden><i></i></div><p id="texto" role="status"></p></div>
+</div></div>
+<script src="index.js"></script>
+<script>
+{
+  // Motor, juego y texturas van comprimidos y se descomprimen al vuelo. Las texturas, solo las que entiende este aparato
+  const PESOS = /*PESOS*/;
+  const $ = (i) => document.getElementById(i), MB = (n) => (n / 1e6).toFixed(0);
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const texturas = gl?.getExtension('WEBGL_compressed_texture_s3tc') ? 'texturas_s3tc.pck' : 'texturas_etc2.pck';
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  const primero = ['index.wasm', 'juego.pck', texturas], total = primero.reduce((a, n) => a + PESOS[n].gz, 0);
+  let recibido = 0;
+  $('texto').textContent = `Descarga ${MB(total)} MB la primera vez`;
+  const pedir = window.fetch.bind(window);
+  window.fetch = async (url, op) => {
+    const n = String(url.url || url).split('/').pop().split('?')[0], p = PESOS[n];
+    if (!p) return pedir(url, op);
+    const r = await pedir(p.archivo);
+    if (!r.ok) throw new Error('no se pudo descargar ' + p.archivo);
+    const cuenta = new TransformStream({ transform(t, c) {
+      if (primero.includes(n)) {
+        recibido += t.byteLength; $('barra').firstElementChild.style.width = Math.min(100, recibido / total * 100) + '%';
+        $('texto').textContent = recibido < total ? `Descargando ${MB(recibido)} de ${MB(total)} MB` : 'Preparando el tramo…';
+      }
+      c.enqueue(t);
+    } });
+    return new Response(r.body.pipeThrough(cuenta).pipeThrough(new DecompressionStream('gzip')), { headers: { 'Content-Type': n.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream' } });
+  };
+  const arrancar = async () => {
+    const motor = new Engine({ args: [], canvasResizePolicy: 2, executable: 'index', mainPack: 'juego.pck', canvas: $('canvas'), focusCanvas: true, gdextensionLibs: [],
+      fileSizes: Object.fromEntries(Object.entries(PESOS).map(([n, p]) => [n, p.bytes])), onPrintError: (...t) => console.error(...t) });
+    await Promise.all([motor.init('index'), motor.preloadFile(texturas, '/texturas.pck')]);
+    await motor.startGame({ onProgress() {} });
+    $('carga').classList.add('fuera'); $('canvas').focus();
+    // Los otros 17 coches llegan mientras se juega; el menú avisa cuando están
+    for (let i = 0; i < 3; i++) try {
+      const d = await (await window.fetch('coches.pck')).arrayBuffer();
+      motor.copyToFS('/coches.pck', d); motor.copyToFS('/coches.listo', new Uint8Array([1]).buffer); break;
+    } catch (e) { console.error('coches:', e); await new Promise((r) => setTimeout(r, 4000)); }
+  };
+  // Empieza con un toque: así el navegador deja sonar el audio
+  $('jugar').onclick = () => {
+    const falta = Engine.getMissingFeatures({ threads: false });
+    if (falta.length) { $('texto').textContent = 'Este navegador no puede con el juego: ' + falta.join(', '); return; }
+    $('jugar').hidden = true; $('barra').hidden = false; $('texto').textContent = 'Descargando…'; recibido = 0;
+    if (matchMedia('(pointer:coarse)').matches) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+    arrancar().catch((e) => { console.error(e); $('texto').textContent = 'No se ha podido arrancar: ' + (e?.message || e); $('barra').hidden = true; $('jugar').hidden = false; $('jugar').textContent = 'Reintentar'; });
+  };
+}
+</script>
+</body>
+</html>

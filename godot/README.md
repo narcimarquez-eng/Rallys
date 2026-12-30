@@ -46,8 +46,15 @@ godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramien
 ```
 
 ## Exportar
-`export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) y **Windows**. Hacen falta las
+`export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) , **Windows** y **Web**. Hacen falta las
 plantillas de exportación de Godot 4.8 y, para Android, el SDK y una clave de firma.
+
+### Página web (artefacto)
+```bash
+godot --headless --path . --export-release Web salida/web/index.html && python3 herramientas/empaquetar_web.py
+```
+Deja en `salida/artefacto/` la página (`web/artefacto.html`) con todo comprimido: al empezar baja unos 55 MB (motor, tramo, WRC y
+las texturas de PC o de móvil) y los otros 17 coches llegan de fondo.
 
 ## Créditos
 Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos, arbustos y hierba: [Poly Haven](https://polyhaven.com), CC0.

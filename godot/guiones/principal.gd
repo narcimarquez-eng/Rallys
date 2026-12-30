@@ -29,6 +29,7 @@ var ayudas := "altas"
 var cual := "rally_wrc"
 var _auto := false
 var _garaje: Control
+var _coches_web := false
 var _cuenta := 0.0
 var _cfg := ConfigFile.new()
 var _capa: CanvasLayer
@@ -44,14 +45,15 @@ var _recolocado := 0
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	if FileAccess.file_exists("/texturas.pck"): ProjectSettings.load_resource_pack("/texturas.pck") # web: las de este aparato
 	for a in OS.get_cmdline_user_args(): var p := a.trim_prefix("--").split("="); _arg[p[0]] = p[1] if p.size() > 1 else ""
 	_cfg.load(GUARDADO)
-	alta = _cfg.get_value("opciones", "alta", not OS.has_feature("mobile")); ayudas = _cfg.get_value("opciones", "ayudas", "altas"); vueltas = _cfg.get_value("opciones", "vueltas", 1)
+	alta = _cfg.get_value("opciones", "alta", not (OS.has_feature("mobile") or OS.has_feature("web"))); ayudas = _cfg.get_value("opciones", "ayudas", "altas"); vueltas = _cfg.get_value("opciones", "vueltas", 1)
 	if _arg.has("ayudas"): ayudas = _arg.ayudas
 	if _arg.has("alta"): alta = true
 	if _arg.has("media"): alta = false
 	cual = _arg.get("coche", _cfg.get_value("opciones", "coche", "rally_wrc"))
-	if not Coche.fichas().has(cual): cual = "rally_wrc"
+	if cual not in _disponibles(): cual = "rally_wrc"
 	_lee_record()
 	_acciones()
 	_capa = CanvasLayer.new(); add_child(_capa)
@@ -73,6 +75,8 @@ func _ready() -> void:
 	if _arg.has("fotos"): _fotos(); return
 	menu()
 
+func _movil() -> bool: return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
 func _acciones() -> void:
 	var t := {"gas": [KEY_W, KEY_UP], "freno": [KEY_S, KEY_DOWN], "izq": [KEY_A, KEY_LEFT], "der": [KEY_D, KEY_RIGHT], "mano": [KEY_SPACE], "camara": [KEY_C], "volver": [KEY_R], "pausa": [KEY_ESCAPE, KEY_P], "sonido": [KEY_M], "completa": [KEY_F]}
 	var ej := {"gas": [JOY_AXIS_TRIGGER_RIGHT, 1], "freno": [JOY_AXIS_TRIGGER_LEFT, 1], "izq": [JOY_AXIS_LEFT_X, -1], "der": [JOY_AXIS_LEFT_X, 1]}
@@ -93,14 +97,16 @@ func _entorno() -> void:
 	e.adjustment_enabled = true; e.adjustment_contrast = 1.06; e.adjustment_saturation = 1.12
 	e.glow_enabled = true; e.glow_intensity = 0.35; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.3
 	if alta: e.ssao_enabled = true; e.ssao_radius = 1.4; e.ssao_intensity = 2.2; e.ssil_enabled = false
+	var web := RenderingServer.get_current_rendering_method() == "gl_compatibility" # la versión web: ilumina con más contraste
+	if web: e.ambient_light_energy = 1.5; e.adjustment_contrast = 0.96; e.adjustment_saturation = 1.0; e.tonemap_exposure = 0.92; e.glow_enabled = false; e.fog_sun_scatter = 0.0
 	var we := WorldEnvironment.new(); we.environment = e; add_child(we); _ambiente = e
 	# el sol, donde está en la foto del cielo (kloofendal_48d: u = 0,5947, 48° de altura)
 	var az := 0.5947 * TAU; var el := deg_to_rad(48.0); var d := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-	_sol = DirectionalLight3D.new(); add_child(_sol); _sol.look_at_from_position(Vector3.ZERO, -d); _sol.light_color = Color(1.0, 0.94, 0.84); _sol.light_energy = 1.9
+	_sol = DirectionalLight3D.new(); add_child(_sol); _sol.look_at_from_position(Vector3.ZERO, -d); _sol.light_color = Color(1.0, 0.94, 0.84); _sol.light_energy = 1.25 if web else 1.9
 	_sol.shadow_enabled = true; _sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if alta else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sol.directional_shadow_max_distance = 220.0 if alta else 85.0; _sol.directional_shadow_blend_splits = alta; _sol.shadow_bias = 0.05; _sol.shadow_normal_bias = 1.6; _sol.directional_shadow_fade_start = 0.8
 	var v := get_viewport(); v.msaa_3d = Viewport.MSAA_4X if alta else Viewport.MSAA_2X; v.mesh_lod_threshold = 1.0 if alta else 2.5
-	if OS.has_feature("mobile") and not alta: v.scaling_3d_scale = 0.8
+	if _movil() and not alta: v.scaling_3d_scale = 0.8
 
 # ---------------------------------------------------------------- carrera
 
@@ -152,7 +158,7 @@ func _fin(es_rec: bool) -> void:
 	await get_tree().create_timer(2.5).timeout
 	if estado != FIN: return
 	tactil.visible = false; _btn_pausa.visible = false
-	var c := _abre_panel("🏁 Meta" if not es_rec else "🏁 ¡Nuevo récord!")
+	var c := _abre_panel("Meta" if not es_rec else "¡Nuevo récord!")
 	_texto(c, "Tiempo total   %s\nMejor vuelta   %s\nRécord   %s" % [Marcador.tiempo(t_total), Marcador.tiempo(mejor_carrera), Marcador.tiempo(record)], 24)
 	_boton(c, "Otra vez", _salir_a_pista.bind(false)).grab_focus(); _boton(c, "Menú", menu)
 
@@ -203,8 +209,9 @@ func menu() -> void:
 	_ayudas_btn(c)
 	_boton(c, "Gráficos: %s" % ("altos" if alta else "medios"), func(): _cfg.set_value("opciones", "alta", not alta); _cfg.save(GUARDADO); get_tree().reload_current_scene())
 	_boton(c, "Ver demostración", _salir_a_pista.bind(true))
-	if not OS.has_feature("mobile"):
-		_texto(c, "WASD o flechas · Espacio: freno de mano · C: cámara\nR: volver a la pista · Esc: pausa · M: sonido · F: pantalla completa", 14); _boton(c, "Salir", get_tree().quit)
+	if not _movil():
+		_texto(c, "WASD o flechas · Espacio: freno de mano · C: cámara\nR: volver a la pista · Esc: pausa · M: sonido · F: pantalla completa", 14)
+		if not OS.has_feature("web"): _boton(c, "Salir", get_tree().quit)
 
 	_abre_garaje()
 
@@ -212,18 +219,30 @@ func menu() -> void:
 func _abre_garaje() -> void:
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", _fondo(18)); var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 4); p.add_child(c); _capa.add_child(p); _garaje = p
 	p.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT); p.grow_horizontal = Control.GROW_DIRECTION_BEGIN; p.grow_vertical = Control.GROW_DIRECTION_BEGIN; p.offset_right = -40; p.offset_bottom = -32
-	var fila := HBoxContainer.new(); c.add_child(fila); var antes := _boton(fila, "◀", Callable()); var nom := Label.new(); fila.add_child(nom); var luego := _boton(fila, "▶", Callable())
+	var fila := HBoxContainer.new(); c.add_child(fila); var antes := _boton(fila, "<", Callable()); var nom := Label.new(); fila.add_child(nom); var luego := _boton(fila, ">", Callable())
 	nom.add_theme_font_size_override("font_size", 25); nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; nom.custom_minimum_size.x = 410; nom.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for b in [antes, luego]: b.custom_minimum_size = Vector2(66, 54)
+	for b in [antes, luego]: b.custom_minimum_size = Vector2(66, 54); b.add_theme_font_size_override("font_size", 32)
 	var datos := Label.new(); datos.add_theme_font_size_override("font_size", 17); datos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; datos.custom_minimum_size = Vector2(550, 96); datos.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; c.add_child(datos)
 	var pinta := func():
 		var f: Dictionary = Coche.fichas()[cual]; nom.text = f.nombre
 		var tr := "total" if coche.reparto > 0.0 and coche.reparto < 1.0 else ("delantera" if coche.reparto == 1.0 else "trasera")
 		datos.text = "%s\n%d CV · %d kg · tracción %s\nRécord  %s" % [f.desc, roundi(coche.potencia * 1.36), coche.masa, tr, Marcador.tiempo(record)]
+		if _disponibles().size() < 2: datos.text = "Los otros %d coches se están descargando…" % (Coche.fichas().size() - 1)
 	antes.pressed.connect(func(): cambiar_coche(-1); pinta.call()); luego.pressed.connect(func(): cambiar_coche(1); pinta.call()); pinta.call()
+	while _disponibles().size() < 2: # avisa solo cuando lleguen
+		await get_tree().create_timer(1.0).timeout
+		if not is_instance_valid(p) or p != _garaje: return
+		if _disponibles().size() > 1: pinta.call()
+
+# En la web los demás coches llegan de fondo en otro paquete: hasta entonces solo están los que ya vienen dentro
+func _disponibles() -> Array:
+	if OS.has_feature("web") and not _coches_web and FileAccess.file_exists("/coches.listo"): _coches_web = ProjectSettings.load_resource_pack("/coches.pck")
+	return Coche.fichas().keys().filter(func(k): return ResourceLoader.exists(Coche.CARPETA + k + "/carroceria.glb"))
 
 func cambiar_coche(paso: int) -> void:
-	var ids := Coche.fichas().keys(); cual = ids[posmod(ids.find(cual) + paso, ids.size())]; coche.montar(cual); coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso())))
+	var ids := _disponibles()
+	if ids.size() < 2: return
+	cual = ids[posmod(ids.find(cual) + paso, ids.size())]; coche.montar(cual); coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso())))
 	_lee_record(); _cfg.set_value("opciones", "coche", cual); _cfg.save(GUARDADO)
 
 # Un récord por coche (el del WRC conserva el sitio que tenía cuando era el único)
