@@ -27,3 +27,25 @@ t = np.arange(int(R * .35)) / R; guarda('valvula', np.exp(-t * 13) * rng.normal(
 rc = np.random.default_rng(8); t = np.arange(int(R * .7)) / R  # chapa: modos de placa que se apagan, con el golpe seco y un rebote
 g = sum(a * np.exp(-t * d) * np.sin(2 * np.pi * f * t + rc.random() * 6.28) for f, a, d in ((212, 1, 11), (388, .8, 13), (571, .7, 15), (934, .55, 18), (1420, .4, 22), (2130, .3, 27), (3290, .2, 34))) + .7 * np.exp(-t * 70) * rc.normal(size=len(t))
 r = int(R * .16); g[r:] += .35 * g[:-r]; guarda('chapa', np.tanh(g * .9) * np.minimum(1, (t[-1] - t) * 40), .7)
+# lluvia: siseo con gotas sueltas
+g = banda(3, 900, 9000, -.25); g /= g.std(); r2 = np.random.default_rng(12); gotas = np.zeros(R * 3)
+for p in r2.integers(0, R * 3, 900):
+    l = 140; c = np.exp(-np.arange(l) / 22) * np.sin(2 * np.pi * r2.uniform(1800, 6000) * np.arange(l) / R) * r2.uniform(.5, 3); gotas[(p + np.arange(l)) % (R * 3)] += c
+guarda('lluvia', g * .8 + gotas, .6)
+# público: palmas sueltas, un murmullo de voces («eeeh», por formantes) y algún silbido
+n = R * 6; x = np.zeros(n); r2 = np.random.default_rng(21)
+def pon(c, p, g=1.): x[(p + np.arange(len(c))) % n] += c * g
+for quien in range(26):
+    ritmo = r2.uniform(.17, .29); t0 = r2.uniform(0, .3); fuerza = r2.uniform(.25, 1); f = r2.uniform(900, 1900)
+    for k in range(int(6 / ritmo)):
+        l = 900; c = r2.normal(size=l) * np.exp(-np.arange(l) / r2.uniform(60, 130)); c = np.convolve(c, np.sin(2 * np.pi * f * np.arange(40) / R) * np.hanning(40), 'same'); pon(c / np.abs(c).max(), int((t0 + k * ritmo + r2.normal() * .012) * R) % n, fuerza * .34)
+for quien in range(30):
+    l = int(R * r2.uniform(.7, 1.9)); t = np.arange(l) / R; f0 = r2.choice([r2.uniform(130, 210), r2.uniform(230, 380)]); f = f0 * (1 + .22 * np.sin(np.pi * np.minimum(1, t / t[-1] * 1.3)) + .012 * np.sin(2 * np.pi * r2.uniform(4, 7) * t)); fase = 2 * np.pi * np.cumsum(f) / R; c = np.zeros(l)
+    for k in range(1, 18):
+        h = f0 * k; c += np.sin(k * fase + r2.random() * 6) * (np.exp(-((h - 560) / 190) ** 2) + .75 * np.exp(-((h - 1750) / 300) ** 2) + .4 * np.exp(-((h - 2600) / 400) ** 2) + .04)
+    pon(c / np.abs(c).max() * np.abs(np.sin(np.pi * t / t[-1])) ** .6, r2.integers(0, n), r2.uniform(.12, .34))
+for quien in range(3):
+    l = int(R * .7); t = np.arange(l) / R; f = 2100 + 900 * np.sin(np.pi * t / .7) ** 2; pon(np.sin(2 * np.pi * np.cumsum(f) / R) * np.sin(np.pi * t / .7), r2.integers(0, n), .13)
+guarda('publico', np.tanh(x * .9), .8)
+t = np.arange(int(R * 1.1)) / R; e = np.minimum(1, t * 40) * np.minimum(1, (1.1 - t) * 14)  # bocina de aire
+guarda('bocina', np.tanh(sum(np.sign(np.sin(2 * np.pi * f * t)) * a + np.sin(2 * np.pi * f * 2 * t) * .3 for f, a in ((371, .6), (467, .5))) + .1 * r2.normal(size=len(t))) * e, .5)

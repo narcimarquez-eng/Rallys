@@ -184,7 +184,7 @@ func _physics_process(dt: float) -> void:
 			var fz: float = _k * r.comp + _c * vel
 			var ex: float = r.comp - recorrido - tope
 			if ex > 0.0: fz += _k * 10.0 * ex + _c * 2.5 * maxf(0.0, vel)
-			r.fz = clampf(fz, 0.0, masa * G * 3.5); en_suelo += 1; mu_med += Tramo.SUELOS[r.tipo].agarre * agarre_suelto
+			r.fz = clampf(fz, 0.0, masa * G * 3.5); en_suelo += 1; mu_med += Tramo.SUELOS[r.tipo].agarre * agarre_suelto * tramo.agarre
 		else: r.comp = maxf(0.0, r.comp - 3.0 * dt); r.fz = 0.0
 	mu_med = mu_med / en_suelo if en_suelo else 0.0
 	for e in [0, 2]: # estabilizadoras
@@ -232,7 +232,7 @@ func _physics_process(dt: float) -> void:
 		var ang := giro if r.del else 0.0
 		if not r.suelo:
 			r.omega = lerpf(r.omega, vl / radio + fm / masa * 6.0, dt * 4.0); r.desliza = 0.0; continue
-		var nn: Vector3 = r.normal; var su: Dictionary = Tramo.SUELOS[r.tipo]; var mu: float = su.agarre * agarre_suelto
+		var nn: Vector3 = r.normal; var su: Dictionary = Tramo.SUELOS[r.tipo]; var mu: float = su.agarre * agarre_suelto * tramo.agarre
 		var ad := b.z.rotated(up, ang); ad = (ad - nn * ad.dot(nn)).normalized(); var la := nn.cross(ad)
 		var rel_p: Vector3 = r.punto - cdg; var vp := linear_velocity + angular_velocity.cross(rel_p)
 		var v_ad := vp.dot(ad); var v_la := vp.dot(la); var lim: float = mu * r.fz

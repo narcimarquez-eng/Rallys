@@ -13,7 +13,7 @@ func conducir(c: Coche, t: Tramo) -> void:
 	c.analogico = true; c.volante = clampf(-atan(2.0 * c.ejes * 2.0 * sin(ang) / maxf(4.0, Vector2(l.x, l.z).length())) / gm * 1.15, -1.0, 1.0)
 	var vmax := 60.0
 	for k in range(0, 75):
-		var j := posmod(_i + k, t.n()); var mu: float = 0.72 * ritmo
+		var j := posmod(_i + k, t.n()); var mu: float = 0.72 * ritmo * t.agarre
 		var vc := sqrt(mu * 9.81 / maxf(absf(t.curvas[j]), 0.0012)); var d := k * t.paso()
 		vmax = minf(vmax, sqrt(vc * vc + 2.0 * mu * 9.81 * 0.62 * d))
 	c.gas = clampf((vmax - v) * 0.5, 0.0, 1.0); c.freno = clampf((v - vmax) * 0.35, 0.0, 1.0) if v > 3.0 else 0.0; c.mano = false

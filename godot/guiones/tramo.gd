@@ -24,6 +24,8 @@ var firmes := PackedFloat32Array()
 var alta := false
 var hierba: Hierba
 var circuito: Circuito
+var vida: Vida
+var agarre := 1.0 # lo que quita la lluvia
 
 var _alturas := PackedFloat32Array()
 var _mapa := PackedByteArray()
@@ -49,6 +51,7 @@ func cargar(calidad_alta: bool) -> void:
 	_colision(n1)
 	_vegetacion()
 	circuito = Circuito.new(); add_child(circuito); circuito.montar(self, alta)
+	vida = Vida.new(); add_child(vida); vida.montar(self, _mat_suelo, alta)
 
 func _lee(nombre: String, tam: int) -> PackedByteArray:
 	return FileAccess.get_file_as_bytes(_dir + nombre + ".bin").decompress(tam, FileAccess.COMPRESSION_GZIP)

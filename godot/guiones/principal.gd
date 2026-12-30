@@ -29,6 +29,7 @@ var ayudas := "altas"
 var cual := "rally_wrc"
 var _auto := false
 var _garaje: Control
+var _pinta_garaje: Callable
 var _coches_web := false
 var _cuenta := 0.0
 var _cfg := ConfigFile.new()
@@ -40,6 +41,8 @@ var _enganchado := 0.0
 var _arg := {}
 var _ambiente: Environment
 var _sol: DirectionalLight3D
+var tiempo: Tiempo
+var que_tiempo := "despejado"
 var _max_fuera := 0.0
 var _recolocado := 0
 
@@ -52,6 +55,8 @@ func _ready() -> void:
 	if _arg.has("ayudas"): ayudas = _arg.ayudas
 	if _arg.has("alta"): alta = true
 	if _arg.has("media"): alta = false
+	que_tiempo = _arg.get("tiempo", _cfg.get_value("opciones", "tiempo", "despejado"))
+	if not Tiempo.TIEMPOS.has(que_tiempo): que_tiempo = "despejado"
 	cual = _arg.get("coche", _cfg.get_value("opciones", "coche", "rally_wrc"))
 	if cual not in _disponibles(): cual = "rally_wrc"
 	_lee_record()
@@ -62,10 +67,11 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_entorno()
 	tramo = Tramo.new(); tramo.process_mode = PROCESS_MODE_PAUSABLE; add_child(tramo); tramo.cargar(alta)
-	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); tramo.hierba.coche = coche; tramo.circuito.coche = coche
-	efectos = Efectos.new(); efectos.process_mode = PROCESS_MODE_PAUSABLE; add_child(efectos); efectos.montar(coche, alta)
+	coche = Coche.new(); coche.tramo = tramo; coche.ayudas = ayudas; coche.montar(cual); coche.process_mode = PROCESS_MODE_PAUSABLE; add_child(coche); tramo.hierba.coche = coche; tramo.circuito.coche = coche; tramo.vida.coche = coche
+	tiempo.al_tramo(tramo, coche);
+	efectos = Efectos.new(); efectos.process_mode = PROCESS_MODE_PAUSABLE; add_child(efectos); efectos.montar(coche, alta); efectos.mojado = tiempo.mojado
 	camara = CamaraRally.new(); camara.coche = coche; camara.tramo = tramo; camara.modo = _cfg.get_value("opciones", "camara", 0); add_child(camara); camara.make_current()
-	sonido = Sonido.new(); sonido.activo = _cfg.get_value("opciones", "sonido", true); sonido.process_mode = PROCESS_MODE_PAUSABLE; add_child(sonido); sonido.montar(coche)
+	sonido = Sonido.new(); sonido.activo = _cfg.get_value("opciones", "sonido", true); sonido.musica = _cfg.get_value("opciones", "musica", true); sonido.tiempo = tiempo; sonido.process_mode = PROCESS_MODE_PAUSABLE; add_child(sonido); sonido.montar(coche)
 	tramo.circuito.golpeada.connect(func(f: float, chapa: bool): sonido.toca("chapa" if chapa else "golpe", linear_to_db(f) - 4.0))
 	tactil = Tactil.new(); tactil.visible = false; _capa.add_child(tactil); tactil.pulsado.connect(_accion)
 	marcador = Marcador.new(); marcador.juego = self; marcador.visible = false; _capa.add_child(marcador)
@@ -89,31 +95,29 @@ func _acciones() -> void:
 		for b in bo.get(a, []): var e := InputEventJoypadButton.new(); e.button_index = b; e.device = -1; InputMap.action_add_event(a, e)
 
 func _entorno() -> void:
-	var foto := "res://recursos/cielo/cielo_4k.hdr" if alta and ResourceLoader.exists("res://recursos/cielo/cielo_4k.hdr") else "res://recursos/cielo/cielo_2k.hdr"
-	var ps := PanoramaSkyMaterial.new(); ps.panorama = load(foto); ps.energy_multiplier = 0.85
+	var ps := PanoramaSkyMaterial.new()
 	var cielo := Sky.new(); cielo.sky_material = ps; cielo.radiance_size = Sky.RADIANCE_SIZE_256 if alta else Sky.RADIANCE_SIZE_128
-	var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = cielo; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.ambient_light_energy = 1.0
-	e.tonemap_mode = Environment.TONE_MAPPER_AGX if alta else Environment.TONE_MAPPER_FILMIC; e.tonemap_exposure = 1.05; e.tonemap_white = 6.0
-	e.fog_enabled = true; e.fog_light_color = Color(0.62, 0.72, 0.85); e.fog_light_energy = 0.9; e.fog_density = 0.00028; e.fog_sky_affect = 0.0; e.fog_aerial_perspective = 0.35; e.fog_sun_scatter = 0.12
-	e.adjustment_enabled = true; e.adjustment_contrast = 1.06; e.adjustment_saturation = 1.12
+	var e := Environment.new(); e.background_mode = Environment.BG_SKY; e.sky = cielo; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX if alta else Environment.TONE_MAPPER_FILMIC; e.tonemap_white = 6.0
+	e.fog_enabled = true; e.fog_sun_scatter = 0.12
+	e.adjustment_enabled = true
 	e.glow_enabled = true; e.glow_intensity = 0.35; e.glow_bloom = 0.03; e.glow_hdr_threshold = 1.3
 	if alta: e.ssao_enabled = true; e.ssao_radius = 1.4; e.ssao_intensity = 2.2; e.ssil_enabled = false
 	var web := RenderingServer.get_current_rendering_method() == "gl_compatibility" # la versión web: ilumina con más contraste
-	if web: e.ambient_light_energy = 1.5; e.adjustment_contrast = 0.96; e.adjustment_saturation = 1.0; e.tonemap_exposure = 0.92; e.glow_enabled = false; e.fog_sun_scatter = 0.0
+	if web: e.glow_enabled = false; e.fog_sun_scatter = 0.0
 	var we := WorldEnvironment.new(); we.environment = e; add_child(we); _ambiente = e
-	# el sol, donde está en la foto del cielo (kloofendal_48d: u = 0,5947, 48° de altura)
-	var az := 0.5947 * TAU; var el := deg_to_rad(48.0); var d := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
-	_sol = DirectionalLight3D.new(); add_child(_sol); _sol.look_at_from_position(Vector3.ZERO, -d); _sol.light_color = Color(1.0, 0.94, 0.84); _sol.light_energy = 1.25 if web else 1.9
+	_sol = DirectionalLight3D.new(); add_child(_sol)
 	_sol.shadow_enabled = true; _sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if alta else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sol.directional_shadow_max_distance = 220.0 if alta else 85.0; _sol.directional_shadow_blend_splits = alta; _sol.shadow_bias = 0.05; _sol.shadow_normal_bias = 1.6; _sol.directional_shadow_fade_start = 0.8
+	tiempo = Tiempo.new(); add_child(tiempo); tiempo.montar(e, _sol, alta); tiempo.poner(que_tiempo)
 	var v := get_viewport(); v.msaa_3d = Viewport.MSAA_4X if alta else Viewport.MSAA_2X; v.mesh_lod_threshold = 1.0 if alta else 2.5
 	if _movil() and not alta: v.scaling_3d_scale = 0.8
 
 # ---------------------------------------------------------------- carrera
 
 func _salir_a_pista(es_demo := false) -> void:
-	demo = es_demo; _quita_panel(); camara.escaparate = false; vuelta = 1; control = 0; idx = 0; t_vuelta = 0.0; t_total = 0.0; parciales = []; _enganchado = 0.0
-	tramo.circuito.recoger(); coche.ayudas = ayudas; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); idx = tramo.cercano(coche.global_position); efectos.limpiar(); camara.saltar()
+	sonido.en_carrera = true; demo = es_demo; _quita_panel(); camara.escaparate = false; vuelta = 1; control = 0; idx = 0; t_vuelta = 0.0; t_total = 0.0; parciales = []; _enganchado = 0.0
+	tramo.circuito.recoger(); tramo.vida.recoger(); coche.ayudas = ayudas; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); idx = tramo.cercano(coche.global_position); efectos.limpiar(); camara.saltar()
 	piloto._i = -1; marcador.visible = true; tactil.visible = (DisplayServer.is_touchscreen_available() and not demo and not _auto) or _arg.has("tactil"); _btn_pausa.visible = not demo
 	estado = CUENTA; _cuenta = 3.99; coche.suelto = true
 
@@ -199,15 +203,21 @@ func pausar() -> void:
 # ---------------------------------------------------------------- menús
 
 func menu() -> void:
-	estado = MENU; demo = false; marcador.visible = false; tactil.visible = false; _btn_pausa.visible = false
+	estado = MENU; sonido.en_carrera = false; demo = false; marcador.visible = false; tactil.visible = false; _btn_pausa.visible = false
 	coche.gas = 0.0; coche.freno = 0.0; coche.volante = 0.0; coche.suelto = true; coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso()))); camara.saltar()
 	camara.escaparate = true
 	var c := _abre_panel("RALLYS", true)
 	_texto(c, "Puerto del Pinsapar · %.1f km · tierra y grava" % (tramo.largo / 1000.0), 19)
 	_boton(c, "¡A correr!", _salir_a_pista.bind(false)).grab_focus()
-	var v := _boton(c, "", Callable()); v.text = "Vueltas: %d" % vueltas
+	var fila := HBoxContainer.new(); fila.add_theme_constant_override("separation", 10); c.add_child(fila)
+	var v := _boton(fila, "", Callable()); v.text = "Vueltas: %d" % vueltas
 	v.pressed.connect(func(): vueltas = {1: 3, 3: 5, 5: 1}.get(vueltas, 1); v.text = "Vueltas: %d" % vueltas; _cfg.set_value("opciones", "vueltas", vueltas); _cfg.save(GUARDADO))
+	var mu := _boton(fila, "Música: " + ("sí" if sonido.musica else "no"), Callable())
+	mu.pressed.connect(func(): sonido.musica = not sonido.musica; mu.text = "Música: " + ("sí" if sonido.musica else "no"); _cfg.set_value("opciones", "musica", sonido.musica); _cfg.save(GUARDADO))
+	for b in [v, mu]: b.custom_minimum_size.x = 145; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ayudas_btn(c)
+	var ti := _boton(c, "Tiempo: " + que_tiempo, Callable())
+	ti.pressed.connect(func(): var ks := Tiempo.TIEMPOS.keys(); que_tiempo = ks[(ks.find(que_tiempo) + 1) % ks.size()]; tiempo.poner(que_tiempo); efectos.mojado = tiempo.mojado; ti.text = "Tiempo: " + que_tiempo; _lee_record(); _cfg.set_value("opciones", "tiempo", que_tiempo); _cfg.save(GUARDADO); if _pinta_garaje.is_valid(): _pinta_garaje.call())
 	_boton(c, "Gráficos: %s" % ("altos" if alta else "medios"), func(): _cfg.set_value("opciones", "alta", not alta); _cfg.save(GUARDADO); get_tree().reload_current_scene())
 	_boton(c, "Ver demostración", _salir_a_pista.bind(true))
 	if not _movil():
@@ -229,6 +239,7 @@ func _abre_garaje() -> void:
 		var tr := "total" if coche.reparto > 0.0 and coche.reparto < 1.0 else ("delantera" if coche.reparto == 1.0 else "trasera")
 		datos.text = "%s\n%d CV · %d kg · tracción %s\nRécord  %s" % [f.desc, roundi(coche.potencia * 1.36), coche.masa, tr, Marcador.tiempo(record)]
 		if _disponibles().size() < 2: datos.text = "Los otros %d coches se están descargando…" % (Coche.fichas().size() - 1)
+	_pinta_garaje = pinta
 	antes.pressed.connect(func(): cambiar_coche(-1); pinta.call()); luego.pressed.connect(func(): cambiar_coche(1); pinta.call()); pinta.call()
 	while _disponibles().size() < 2: # avisa solo cuando lleguen
 		await get_tree().create_timer(1.0).timeout
@@ -246,8 +257,8 @@ func cambiar_coche(paso: int) -> void:
 	cual = ids[posmod(ids.find(cual) + paso, ids.size())]; coche.montar(cual); coche.colocar(tramo.salida(tramo.n() - int(9.0 / tramo.paso())))
 	_lee_record(); _cfg.set_value("opciones", "coche", cual); _cfg.save(GUARDADO)
 
-# Un récord por coche (el del WRC conserva el sitio que tenía cuando era el único)
-func _seccion() -> String: return "pinsapar" if cual == "rally_wrc" else "pinsapar_" + cual
+# Un récord por coche, y aparte los de lluvia, que resbala (el del WRC conserva el sitio que tenía cuando era el único)
+func _seccion() -> String: return ("pinsapar" if cual == "rally_wrc" else "pinsapar_" + cual) + ("_lluvia" if que_tiempo == "lluvia" else "")
 func _lee_record() -> void: record = _cfg.get_value(_seccion(), "vuelta", 0.0); parciales_rec = _cfg.get_value(_seccion(), "parciales", [])
 
 func _fondo(margen: int) -> StyleBoxFlat:
@@ -298,6 +309,12 @@ func _fotos() -> void: # con --fixed-fps 20 y --cuadros=20 conduce un segundo an
 		if _arg.has("orilla"): # a ras de suelo, junto a la cuneta
 			var i := idx + 6; var q := tramo.salida(i, -signf(float(_arg.orilla if _arg.orilla else "1")) * (tramo.semianchos[posmod(i, tramo.n())] + 1.0)); otra.global_position = q * Vector3(0, 1.0, 0); otra.look_at(q * Vector3(signf(float(_arg.orilla if _arg.orilla else "1")) * -4.0, 0.3, 11)); otra.make_current(); marcador.visible = false
 			await _espera(2); await _guarda(dir, "%04d_orilla" % m); camara.make_current()
+	if _arg.has("vida"): # retratos: --vida=g0,r1,a5 (grupos, rebaños, aves)
+		for q in _arg.vida.split(","):
+			var c: Vector3 = tramo.vida._grupos[int(q.substr(1))] if q[0] == "g" else tramo.vida._manchas[int(q.substr(1))] if q[0] == "f" else (tramo.vida._rebanos[int(q.substr(1))].centro if q[0] == "r" else tramo.vida._rapaces[int(q.substr(1))].c)
+			var i := tramo.cercano(c); var k := i - int(float(_arg.get("lejos", "12")) / tramo.paso()); _salir_a_pista(); coche.suelto = false; coche.colocar(tramo.salida(k)); coche.linear_velocity = tramo.rumbo(k) * 14.0; idx = posmod(k, tramo.n()); piloto._i = -1; estado = CARRERA; marcador.visible = false; tactil.visible = false
+			var f := (tramo.punto(i) - c).slide(Vector3.UP).normalized().rotated(Vector3.UP, 0.5); var r := float(_arg.get("radio", "7")); otra.global_position = c + f * r; otra.global_position.y = maxf(tramo.altura(otra.global_position.x, otra.global_position.z), c.y - 1.0) + 1.7; otra.look_at(c + Vector3(0, 0.7, 0)); otra.make_current(); tramo.ajustar_detalle(c)
+			await _espera(int(_arg.get("cuadros", "24"))); await _guarda(dir, q)
 	get_tree().quit()
 
 func _espera(n: int) -> void: for i in n: await get_tree().process_frame

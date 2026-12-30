@@ -11,6 +11,7 @@ uniform float lado = 1536.0;
 uniform float celdas = 1024.0;
 uniform bool lejano = false;
 uniform bool detalle = true;
+uniform float mojado = 0.0;
 varying vec3 mundo;
 varying float dist_cam;
 
@@ -87,5 +88,11 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = clamp(nr.b + 0.08, 0.5, 1.0);
 	SPECULAR = 0.25;
+	if (mojado > 0.0) { // más oscuro y con brillo; en las roderas y en los hoyos se queda el agua
+		float hoyo = lejano ? 0.0 : smoothstep(0.60, 0.74, ruido(mundo.xz * vec2(0.33, 0.31) + 3.0) + rodera * 0.16 + (1.0 - nr.a) * 0.08) * pista * smoothstep(0.55, 0.9, mojado);
+		ALBEDO = color * mix(1.0, mix(0.62, 0.45, pista), mojado) * (1.0 - hoyo * 0.45);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.72, 0.42, pista), mojado * (1.0 - roca * 0.3)); ROUGHNESS = mix(ROUGHNESS, 0.06, hoyo); SPECULAR = mix(0.25, 0.5, mojado);
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(nw, n, hoyo * 0.96)), 0.0)).xyz);
+	}
 	AO = nm.b * mix(1.0, nr.a, 0.8); AO_LIGHT_AFFECT = 0.25;
 }

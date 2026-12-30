@@ -29,6 +29,10 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
   sitio al empezar otra carrera. Los modelos salen de `python herramientas/blender/circuito.py recursos/circuito`.
 - `guiones/tramo.gd`: terreno, choques, vegetación. `sombreadores/terreno.gdshader` levanta el terreno con el
   mapa de alturas y pinta la carretera según la distancia a su eje.
+- `guiones/vida.gd`: público, rebaños, rapaces, perdices y flores. Nadie lleva esqueleto: `herramientas/vida/hornear.mjs` deja cada
+  movimiento en una textura de huesos y `sombreadores/vida.gdshader` lo aplica en el vértice, así que cientos de figuras cuestan
+  pocas llamadas de dibujo. El público se anima y se aparta en el sombreador; los rebaños los mueve el guion.
+- `guiones/tiempo.gd`: despejado, atardecer, lluvia y niebla (cielo, sol, faros, suelo mojado y agarre). La lluvia tiene su propio récord.
 - `guiones/principal.gd`: carrera, menús y ambiente. `marcador.gd`, `tactil.gd`, `camara.gd`, `efectos.gd`, `sonido.gd`
   y `piloto.gd`, lo que dicen sus nombres.
 - `herramientas/` (Godot no la importa), lo que genera los recursos:
@@ -41,15 +45,19 @@ demostración con el piloto automático. Hay un récord por coche, con sus parci
     tracción, suspensión, agarre) está en `recursos/coches/fichas.json`.
   - `preparar_modelos.mjs`: aligera los árboles y las plantas (con gltf-transform).
   - `sonidos.py`: sintetiza los sonidos.
+  - `vida/`: `hornear.mjs` (personas, animales y flores) y `atlas.py` (sus fotos). Pide los repositorios de los créditos.
+  - `../musica/*.music.js`: las dos canciones, para [Walzer](https://github.com/DominikScholz/walzer).
   - `guiones/hacer_fotos.tscn` (se abre con Godot) hace las fotos de los árboles lejanos.
 
 ## Pruebas
 ```bash
-# una vuelta con el piloto automático (falla si hay que recolocarlo); --ayudas=altas|medias|no, --coche=gt4
+# una vuelta con el piloto automático (falla si hay que recolocarlo); --ayudas=altas|medias|no, --coche=gt4, --tiempo=lluvia
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy -- --media --prueba --ayudas=no
 # menú, mandos táctiles, vuelco, pausa, controles y récord
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_mandos.gd
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_derribos.gd
+godot --headless --path . --fixed-fps 60 --script herramientas/prueba_vida.gd   # nadie en la pista; los rebaños huyen a tiempo
+godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_tiempo.gd
 ```
 
 ## Exportar
@@ -60,9 +68,12 @@ plantillas de exportación de Godot 4.8 y, para Android, el SDK y una clave de f
 ```bash
 godot --headless --path . --export-release Web salida/web/index.html && python3 herramientas/empaquetar_web.py
 ```
-Deja en `salida/artefacto/` la página (`web/artefacto.html`) con todo comprimido: al empezar baja unos 55 MB (motor, tramo, WRC y
+Deja en `salida/artefacto/` la página (`web/artefacto.html`) con todo comprimido: al empezar baja unos 72 MB (motor, tramo, WRC y
 las texturas de PC o de móvil) y los otros 17 coches llegan de fondo.
 
 ## Créditos
 Suelos, cielo (*Kloofendal 48d Partly Cloudy*), rocas, helechos y arbustos: [Poly Haven](https://polyhaven.com), CC0.
 Coches: esculpidos con las herramientas de Hacer coches. Árboles: Mundos-.
+Cielos de lluvia (*Kloppenheim 07*), atardecer (*Belfast Sunset*) y niebla (*Overcast Soil*): Poly Haven, CC0.
+Público: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) vía rocketbox-threejs. Animales: animaJS. Flores: WeedsJS.
+Música propia hecha con Walzer (batería de uzu-drumkit, Unlicense). Los cuatro son MIT; sus avisos están en `recursos/licencias.txt`.
