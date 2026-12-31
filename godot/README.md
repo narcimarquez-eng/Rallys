@@ -66,7 +66,7 @@ godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramien
 godot --headless --path . --fixed-fps 60 --script herramientas/prueba_vida.gd   # nadie en la pista; los rebaños huyen a tiempo
 godot --headless --path . --fixed-fps 60 --audio-driver Dummy --script herramientas/prueba_tiempo.gd
 ```
-Las cuatro últimas admiten también `-- --tramo=canon`. Para Moguer: `--script herramientas/prueba_moguer.gd` (calzada sin huecos ni paredes; gente con los pies en la acera, que se aparta sin atravesar casas; vallas en su sitio).
+Las cuatro últimas admiten también `-- --tramo=canon`. Rendijas en el terreno (necesita pantalla): `--resolution 480x270 res://herramientas/prueba_huecos.tscn -- canon media`. Para Moguer: `--script herramientas/prueba_moguer.gd` (calzada sin huecos ni paredes; gente con los pies en la acera, que se aparta sin atravesar casas; vallas en su sitio).
 
 ## Exportar
 `export_presets.cfg` trae **Android** (arm64, sin las texturas de 2K ni el cielo 4K) , **Windows** y **Web**. Hacen falta las

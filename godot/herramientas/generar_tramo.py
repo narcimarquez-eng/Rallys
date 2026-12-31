@@ -5,13 +5,13 @@ Ejes: x este, z sur, y arriba. Para otra pista: añade su VERTICES, SALTOS, FIRM
 import sys, os, json, gzip
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.ndimage import gaussian_filter, gaussian_filter1d, zoom
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, maximum_filter, zoom
 from PIL import Image, ImageDraw
 
 LADO, N = 1536.0, 1024                 # metros y celdas del terreno que se pisa
 LEJOS, NL = 7680.0, 320                # montañas del fondo
 CEL = LADO / N
-CUAL = sys.argv[1] if len(sys.argv) > 1 else 'pinsapar'; CANON = CUAL == 'canon'; assert CUAL in ('pinsapar', 'canon')
+CUAL = sys.argv[1] if len(sys.argv) > 1 else 'pinsapar'; CANON = CUAL == 'canon'; NL = 640 if CANON else NL; assert CUAL in ('pinsapar', 'canon')
 rng = np.random.default_rng(48)
 sal = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'recursos', 'tramos', CUAL)
 os.makedirs(sal, exist_ok=True)
@@ -59,6 +59,15 @@ def canon(x, z):
     alto = 1 + .9 * ss(700, 1900, r) + .35 * ruido(x, z, 700, 2, 25)
     for a, b, k in ((.02, .055, 17), (.085, .115, 24), (.17, .20, 31), (.29, .33, 38)): h = h + k * alto * ss(a, b, m)   # cada escalón, una pared
     return h + 6 * ss(-.05, .3, m)
+
+def quebrado(x, z, d):
+    """lo que rompe el llano y las paredes del cañón fuera de la pista: lomas, ramblas secas, lajas que asoman y derrubios al pie"""
+    m = ruido(x, z, 330, 4, 23) + .10 * ruido(x, z, 38, 3, 24) + ss(640, 1050, np.hypot(x, z)) * .34 - .55 * (1 - ss(15, 66, d))
+    h = 2.6 * ruido(x, z, 52, 4, 31) - 2.4 * ss(.62, .93, ruido(x, z, 95, 3, 33, True)) + .7 * ruido(x, z, 9, 3, 34)
+    laja = ruido(x, z, 30, 4, 35); h += 1.5 * ss(.16, .20, laja) + 1.3 * ss(.30, .335, laja)
+    pie = ruido(x, z, 24, 3, 36); h += (5.5 + 7 * pie) * ss(-.055, .022, m) * (1 - ss(.03, .05, m)) * ss(-.25, .25, pie + .1)
+    for a, b in ((.02, .055), (.085, .115), (.17, .20), (.29, .33)): h += 7 * ruido(x, z, 13, 3, 37) * ss(a - .004, (a + b) / 2, m) * (1 - ss((a + b) / 2, b + .004, m))   # grietas en la pared
+    return h * ss(9, 34, d) + (.45 * ruido(x, z, 6, 3, 38) + .5 * ss(.12, .2, ruido(x, z, 16, 3, 39))) * ss(7.5, 15, d)
 
 def monte(x, z):
     if CANON: return canon(x, z)
@@ -130,7 +139,7 @@ firme = gaussian_filter1d(firme, 5, mode='wrap')
 # --- terreno
 ej = np.arange(N + 1) * CEL - LADO / 2; X, Z = np.meshgrid(ej, ej)          # [fila z, columna x]
 H = monte(X, Z); arb = cKDTree(P); Q = np.c_[X.ravel(), Z.ravel()]
-D, I = arb.query(Q, distance_upper_bound=90); den = np.isfinite(D); q = np.where(den)[0]
+D, I = arb.query(Q, distance_upper_bound=90); den = np.isfinite(D); H += quebrado(X, Z, np.where(den, D, 90).reshape(H.shape)) if CANON else 0; q = np.where(den)[0]
 i = I[q]; v = Q[q] - P[i]; lon = (v * T[i]).sum(1); lat = (v * IZQ[i]).sum(1)
 fi = np.clip(lon / PASO, -1, 1); i2 = (i + np.sign(fi).astype(int)) % M; w = np.abs(fi)
 inter = lambda a: a[i] * (1 - w) + a[i2] * w
@@ -168,7 +177,7 @@ guarda('alturas', (np.round(H * 256) / 256).astype('<f4')); guarda('normales', n
 el = np.arange(NL + 1) * LEJOS / NL - LEJOS / 2; XL, ZL = np.meshgrid(el, el); HL = monte(XL, ZL)
 hondo = np.maximum(np.abs(XL), np.abs(ZL)) < LADO / 2 - 5; HL -= hondo * 60
 gz, gx = np.gradient(HL, LEJOS / NL); nn = np.sqrt(1 + gx ** 2 + gz ** 2)
-guarda('lejos', HL.astype('<f4'))
+guarda('lejos', (np.round(HL * 16) / 16).astype('<f4'))
 guarda('lejos_normales', np.dstack([c8(127.5 - gx / nn * 127.5), c8(127.5 - gz / nn * 127.5), c8(np.full_like(gx, 255)), c8(np.hypot(gx, gz) * 127.5)]))
 
 # --- vegetación y piedras: [x, y, z, giro, escala, tipo]
@@ -183,19 +192,25 @@ def sembrar(n, prob, sep, junto=0):
     for a, b in t.query_pairs(sep): fuera[max(a, b)] |= not fuera[min(a, b)]
     return x[~fuera], z[~fuera]
 def tabla(x, z, tipo, emin, emax, hundir): return np.c_[x, en(H, x, z) - hundir, z, rng.uniform(0, 6.283, len(x)), rng.uniform(emin, emax, len(x)), tipo].astype('<f4')
+empi = maximum_filter(pend, 9)   # si hay pared a menos de 6 m
 bq = lambda x, z: en(bosque, x, z)
 x, z = sembrar(26000, lambda x, z: np.where(en(dist, x, z) > 3.6, .025 + .9 * bq(x, z), 0) * (en(pend, x, z) < .95), 5.2)
 alt = en(H, x, z) + 22 * ruido(x, z, 160, 2, 9); r = rng.random(len(x))
 tipo = np.where(alt > 88, np.where(r < .9, 0, 1), np.where(alt > 55, np.where(r < .45, 0, np.where(r < .93, 1, 2)), np.where(r < .72, 1, np.where(r < .84, 2, 0))))
 if CANON:   # árboles carcaj, sueltos y en grupos
-    x, z = sembrar(26000, lambda x, z: np.where(en(dist, x, z) > 3.8, np.where(en(dist, x, z) < 85, .02 + 1.1 * bq(x, z), .012 + .35 * bq(x, z)), 0) * (en(pend, x, z) < .55), 6.5)
+    x, z = sembrar(26000, lambda x, z: np.where(en(dist, x, z) > 3.8, np.where(en(dist, x, z) < 85, .02 + 1.1 * bq(x, z), .012 + .35 * bq(x, z)), 0) * (en(empi, x, z) < 1.1) * (en(pend, x, z) < .55), 6.5)
     r = rng.random(len(x)); tipo = np.where(r < .52, 0, np.where(r < .90, 1, 2))
 arboles = tabla(x, z, tipo, .62, 1.12, .25)
 x, z = sembrar(16000, lambda x, z: np.where((en(dist, x, z) > 2.2) & (en(dist, x, z) < 70), .10 + .5 * bq(x, z), 0) * (en(pend, x, z) < 1), 1.6, 70)
 if CANON: q_ = rng.random(len(x)) < .75; x, z = x[q_], z[q_]
 matas = tabla(x, z, rng.integers(0, 8, len(x)), .8, 1.7, .05)
 x, z = sembrar(24000, lambda x, z: np.where((en(dist, x, z) > 2.0) & (en(dist, x, z) < 85), .05 + .5 * ss(.4, .9, en(pend, x, z)), 0), 2.2, 80)
+if CANON:   # de sobra por el llano, y más al pie de las paredes
+    x, z = sembrar(60000, lambda x, z: np.where(en(dist, x, z) > 2.2, .03 + .10 * ss(.1, .45, ruido(x, z, 34, 3, 41)) + .22 * (en(empi, x, z) > 1.2), 0) * (en(pend, x, z) < .7) * (en(dist, x, z) < 400), 2.0)
 rocas = tabla(x, z, rng.integers(0, 7, len(x)), .5, 1.5, .12); g = rng.random(len(x)) < .12; rocas[g, 4] *= 1.9
+if CANON:   # y cantos sueltos por toda la orilla
+    x, z = sembrar(90000, lambda x, z: np.where(en(dist, x, z) > 1.5, .07 + .6 * ss(.05, .4, ruido(x, z, 18, 3, 42)), 0) * (en(pend, x, z) < .8) * (en(dist, x, z) < 45), .7, 45)
+    rocas = np.r_[rocas, tabla(x, z, rng.integers(0, 7, len(x)), .10, .32, .02)]
 cerca = en(dist, rocas[:, 0].astype(float), rocas[:, 2].astype(float)) < 4; rocas[cerca, 4] = np.minimum(rocas[cerca, 4], .7)
 x, z = sembrar(420000, lambda x, z: np.where((en(dist, x, z) > .5) & (en(dist, x, z) < 26), (.3 + .7 * ss(-.15, .25, ruido(x, z, 9, 2, 12))) * (1 - ss(5, 26, en(dist, x, z)) * .8), 0) * (en(pend, x, z) < .8), .62, 28)
 if CANON: q_ = rng.random(len(x)) < .30; x, z = x[q_], z[q_]

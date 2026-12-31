@@ -12,6 +12,7 @@ uniform float celdas = 1024.0;
 uniform bool lejano = false;
 uniform bool detalle = true;
 uniform bool desierto = false; // mesetas: estratos en las paredes y arena en lo llano
+uniform float rebote = 0.05; // en el desierto, la luz que devuelve el suelo a las paredes en sombra: sin ella parecen agujeros
 uniform bool pueblo = false; // cemento entre las casas; las calles son malla aparte
 uniform float mojado = 0.0;
 varying vec3 mundo;
@@ -46,7 +47,7 @@ void fragment() {
 	// pesos: 0 hierba, 1 hierba seca, 2 roca, 3 tierra, 4 grava, 5 cuneta y suelo de bosque
 	float roca = smoothstep(0.62, 0.95, pend + (medio - 0.5) * 0.35);
 	if (desierto) { // de lejos la malla no resuelve los escalones: manda la pendiente del triángulo que se dibuja
-		float fl = lejano ? 1.0 : smoothstep(70.0, 200.0, dist_cam);
+		float fl = lejano ? 1.0 : smoothstep(160.0, 420.0, dist_cam) * 0.85;
 		vec3 gn = cross(dFdx(mundo), dFdy(mundo)); gn *= sign(gn.y + 1e-9) / max(length(gn), 1e-6);
 		pend = mix(pend, max(pend, length(gn.xz) / max(gn.y, 0.05)), fl); n = normalize(mix(n, gn, fl * 0.8));
 		roca = smoothstep(mix(0.45, 0.10, fl), mix(0.75, 0.34, fl), pend + (medio - 0.5) * mix(0.35, 0.08, fl));
@@ -54,6 +55,10 @@ void fragment() {
 	float seca = smoothstep(0.35, 0.75, macro * 0.7 + medio * 0.3);
 	float w0 = (1.0 - seca) * 0.75, w1 = seca * 0.8 + 0.25, w5 = m.a * 0.75, w3 = 0.0, w4 = 0.0;
 	w0 *= 1.0 - w5; w1 *= 1.0 - w5;
+	if (desierto) { // arena a rodales; entre medias, grava, pedregal y barro seco
+		float a = ruido(mundo.xz * 0.034 + 3.0) * 0.6 + ruido(mundo.xz * 0.11 + 9.0) * 0.4, b = ruido(mundo.xz * 0.052 + 21.0) * 0.65 + medio * 0.35, bajo = smoothstep(0.97, 0.80, nm.b);
+		w0 = smoothstep(0.60, 0.76, a) * 0.85; w1 = (1.0 - w0) * smoothstep(0.56, 0.36, b); w4 = (1.0 - w0) * smoothstep(0.32, 0.50, b); w5 = max(bajo, smoothstep(0.18, 0.45, pend)) * 0.9; w0 *= 1.0 - w5;
+	}
 	float lat = abs(m.r * 255.0 - 127.5) / 10.0, semi = m.g * 12.75, borde = lat - semi;
 	float pista = 0.0, rodera = 0.0;
 	if (!lejano) {
@@ -63,10 +68,10 @@ void fragment() {
 		w5 = mix(w5, 1.0, orilla * 0.85); w0 *= 1.0 - orilla * 0.85; w1 *= 1.0 - orilla * 0.85;
 		roca *= 1.0 - max(pista, orilla * 0.5);
 		float g = smoothstep(0.35, 0.65, m.b);
-		w3 = pista * (1.0 - g); w4 = pista * g; w0 *= 1.0 - pista; w1 *= 1.0 - pista; w5 *= 1.0 - pista;
+		w3 = pista * (1.0 - g); w4 = mix(w4 * (1.0 - orilla * 0.85), g, pista); w0 *= 1.0 - pista; w1 *= 1.0 - pista; w5 *= 1.0 - pista;
 		vec2 rd = vec2((lat - 0.85 + (medio - 0.5) * 0.5) / 0.38, (lat - 2.1) / 0.4); rd = exp(-rd * rd); rodera = (rd.x + 0.35 * rd.y) * pista;
 	}
-	w0 *= 1.0 - roca; w1 *= 1.0 - roca; w5 *= 1.0 - roca;
+	w0 *= 1.0 - roca; w1 *= 1.0 - roca; w5 *= 1.0 - roca; if (desierto) w4 *= 1.0 - roca;
 	if (pueblo) { float u = lejano ? 0.0 : smoothstep(0.3, 0.6, m.a + (medio - 0.5) * 0.3); w0 = 1.0 - u; w1 = u; w5 = 0.0; w3 = 0.0; w4 = 0.0; roca = 0.0; pista = 0.0; rodera = 0.0; }
 	float peso[6] = {w0, w1, roca, w3, w4, w5};
 	const float esc[6] = {0.22, 0.25, 0.10, 0.30, 0.34, 0.28};
@@ -79,9 +84,14 @@ void fragment() {
 		p *= esc[i] * k;
 		vec4 c = texture(suelo_color, vec3(p, float(i)));
 		vec4 q = texture(suelo_normal, vec3(p, float(i)));
-		if (detalle) { // segunda escala, para que no se vea la repetición
-			float f = smoothstep(12.0, 60.0, dist_cam) * 0.65;
-			c = mix(c, texture(suelo_color, vec3(p.yx * 0.173, float(i))), f);
+		if (detalle || desierto) { // segunda escala, para que no se vea la repetición
+			float f = smoothstep(desierto ? 5.0 : 12.0, desierto ? 40.0 : 60.0, dist_cam) * (desierto && i != 2 ? 0.8 : 0.65);
+			vec2 p2 = desierto ? mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * p * 0.217 : p.yx * 0.173; // (girada, que las hileras de piedras no se alineen)
+			c = mix(c, texture(suelo_color, vec3(p2, float(i))), f);
+		}
+		if (desierto && i == 2) { // las dos caras fundidas, sin costura en las esquinas de la pared
+			vec2 o = (abs(n.x) > abs(n.z) ? mundo.xy : mundo.zy) * esc[i] * k; float u = min(abs(n.x), abs(n.z)) / max(abs(n.x) + abs(n.z), 1e-4); u = smoothstep(0.22, 0.5, u) * 0.5;
+			c = mix(c, texture(suelo_color, vec3(o, 2.0)), u); q = mix(q, texture(suelo_normal, vec3(o, 2.0)), u);
 		}
 		float w = peso[i] * (0.15 + c.a); w *= w;
 		color += c.rgb * w; nr += q * w; tot += w;
@@ -102,6 +112,7 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = clamp(nr.b + 0.08, 0.5, 1.0);
 	SPECULAR = 0.25;
+	if (desierto) EMISSION = color * mix(vec3(1.0, 0.9, 0.82), vec3(0.8), mojado) * rebote * (0.25 + 0.75 * roca) * (1.0 - 0.5 * mojado);
 	if (mojado > 0.0) { // más oscuro y con brillo; en las roderas y en los hoyos se queda el agua
 		float hoyo = lejano ? 0.0 : smoothstep(0.60, 0.74, ruido(mundo.xz * vec2(0.33, 0.31) + 3.0) + rodera * 0.16 + (1.0 - nr.a) * 0.08) * pista * smoothstep(0.55, 0.9, mojado);
 		ALBEDO = color * mix(1.0, mix(0.62, 0.45, pista), mojado) * (1.0 - hoyo * 0.45);

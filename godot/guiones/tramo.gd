@@ -16,7 +16,7 @@ const SUELOS := {
 const PISTAS := {
 	"pinsapar": {"nombre": "Puerto del Pinsapar", "firme": "tierra y grava", "suelo": "suelo", "atlas": "atlas", "arboles": [["pinsapo", Color(0.92, 0.98, 0.72)], ["pino_pinonero", Color(1.0, 1.0, 0.88)], ["liquidambar", Color(0.95, 0.72, 0.5)]], "foto": 20.0, "matas": ["fern_02", "shrub_03"], "tinte_matas": Color(1.5, 1.6, 1.2),
 		"rocas": ["rock_moss_set_01", "namaqualand_boulder_02"], "tinte_rocas": Color(2.1, 2.0, 1.9), "hierba": 1.0, "flores": 1.0, "fauna": ["alpine-ibex", "merino", "red-hind", "goat", "wild-boar", "limousin", "fallow-doe", "mouflon"]},
-	"canon": {"nombre": "Cañón Rojo", "firme": "arena y piedra", "suelo": "canon", "atlas": "atlas_canon", "arboles": [["quiver_tree_01", Color.WHITE], ["quiver_tree_02", Color.WHITE], ["dead_quiver_trunk", Color.WHITE]], "foto": 9.0, "matas": ["shrub_03"], "tinte_matas": Color(1.7, 1.45, 0.95),
+	"canon": {"nombre": "Cañón Rojo", "faldon": 14.0, "firme": "arena y piedra", "suelo": "canon", "atlas": "atlas_canon", "arboles": [["quiver_tree_01", Color.WHITE], ["quiver_tree_02", Color.WHITE], ["dead_quiver_trunk", Color.WHITE]], "foto": 9.0, "matas": ["shrub_03"], "tinte_matas": Color(1.7, 1.45, 0.95),
 		"rocas": ["namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_05"], "tinte_rocas": Color(2.0, 1.36, 1.0), "hierba": 0.13, "flores": 0.25, "fauna": ["goat", "mouflon", "alpine-ibex"],
 		"polvo": {"tierra": Color(0.72, 0.42, 0.26), "grava": Color(0.74, 0.56, 0.38), "cuneta": Color(0.62, 0.34, 0.2), "hierba": Color(0.66, 0.42, 0.26)}},
 	"moguer": {"nombre": "Moguer", "trazado": 2, "firme": "asfalto, losas y adoquín", "pueblo": true, "suelo": "moguer", "atlas": "atlas_moguer", "arboles": [["palmera_datilera", Color(1.0, 1.0, 0.85)], ["tree_small_02", Color(0.40, 0.62, 0.30)], ["pino_pinonero", Color(1.0, 1.0, 0.88)]], "foto": 15.0, "matas": [], "tinte_matas": Color.WHITE,
@@ -136,7 +136,7 @@ func _malla_trozo(paso_: int, cuantas: int, tam: float) -> ArrayMesh:
 	for j in range(-1, m + 2):
 		for i in range(-1, m + 2):
 			var f := i < 0 or j < 0 or i > m or j > m
-			v.append(Vector3(clampi(i, 0, m) * c, -0.35 * paso_ if f else 0.0, clampi(j, 0, m) * c))
+			v.append(Vector3(clampi(i, 0, m) * c, -float(pista.get("faldon", 0.35)) * paso_ if f else 0.0, clampi(j, 0, m) * c))
 	for j in m + 2:
 		for i in m + 2:
 			var a := j * w + i
@@ -153,7 +153,7 @@ func _material_suelo(alt: PackedByteArray, nor: PackedByteArray, n1: int, tam: f
 	var t := "2048" if alta and ResourceLoader.exists("res://recursos/terreno/%s_color_2048.webp" % pista.suelo) else "1024"
 	m.set_shader_parameter("suelo_color", load("res://recursos/terreno/%s_color_%s.webp" % [pista.suelo, t]))
 	m.set_shader_parameter("suelo_normal", load("res://recursos/terreno/%s_normal_%s.webp" % [pista.suelo, t]))
-	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta); m.set_shader_parameter("desierto", cual == "canon"); m.set_shader_parameter("pueblo", pista.has("pueblo"))
+	m.set_shader_parameter("lado", tam); m.set_shader_parameter("celdas", float(n1 - 1)); m.set_shader_parameter("detalle", alta); m.set_shader_parameter("desierto", cual == "canon"); m.set_shader_parameter("rebote", 0.55 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.08); m.set_shader_parameter("pueblo", pista.has("pueblo"))
 	return m
 
 func _terreno(crudo: PackedByteArray, n1: int) -> void:
@@ -178,10 +178,10 @@ func _lejos(d: Dictionary) -> void:
 	var nl := int(d.lejos_celdas); var tam: float = d.lejos_lado
 	var m := _material_suelo(_lee("lejos", (nl + 1) * (nl + 1) * 4), _lee("lejos_normales", (nl + 1) * (nl + 1) * 4), nl + 1, tam)
 	m.set_shader_parameter("lejano", true)
-	var paso_ := 80; var malla := _malla_trozo(1, paso_, tam / nl * paso_); malla.surface_set_material(0, m)
+	var paso_ := 80; var mallas := [1, 4].map(func(p): var q := _malla_trozo(p, paso_, tam / nl * paso_); q.surface_set_material(0, m); return q)
 	for j in nl / paso_:
 		for i in nl / paso_:
-			var t := MeshInstance3D.new(); t.mesh = malla; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var t := MeshInstance3D.new(); t.mesh = mallas[0 if nl <= 320 or maxf(absf(i - nl / paso_ / 2.0 + 0.5), absf(j - nl / paso_ / 2.0 + 0.5)) < 2.0 else 1]; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			t.position = Vector3(i * paso_ * tam / nl - tam / 2, 0, j * paso_ * tam / nl - tam / 2)
 			t.custom_aabb = AABB(Vector3(0, -200, 0), Vector3(paso_ * tam / nl, 1500, paso_ * tam / nl))
 			t.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -195,10 +195,10 @@ func _process(dt: float) -> void:
 	if cam: ajustar_detalle(cam.global_position)
 
 func ajustar_detalle(p: Vector3) -> void:
-	var f := 1.5 if alta else 1.0
+	var f := (1.5 if alta else 1.0) * (1.35 if pista.has("faldon") else 1.0) # paredes: con triángulos grandes se ven los picos
 	for k in _trozos.size():
 		var c: Vector3 = _trozos[k].get_meta("centro"); var dd := p.distance_to(c)
-		var nivel := 0 if dd < 120 * f else (1 if dd < 230 * f else (2 if dd < 420 * f else 3))
+		var nivel := 0 if dd < 120 * f else (1 if dd < 230 * f else (2 if dd < 420 * f or pista.has("faldon") else 3))
 		if nivel != _niveles[k]: _niveles[k] = nivel; _trozos[k].mesh = _mallas[nivel]
 
 func _colision(n1: int) -> void:
@@ -296,7 +296,7 @@ func _vegetacion() -> void:
 	var piedra := StaticBody3D.new(); piedra.collision_layer = 2; add_child(piedra); var formas := {}
 	for k in range(0, rocas.size(), 6):
 		var t := int(rocas[k + 5]) % ro.size(); var e := rocas[k + 4]
-		if not _cerca(rocas[k], rocas[k + 2]): continue
+		if e < 0.34 or not _cerca(rocas[k], rocas[k + 2]): continue # (los cantos no paran un coche)
 		var bb: AABB = ro[t][0].get_aabb()
 		if bb.size.y * e < 0.35: continue # las piedras pequeñas no paran el coche
 		if not formas.has(t): formas[t] = ro[t][0].create_convex_shape(true, true)
